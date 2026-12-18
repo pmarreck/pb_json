@@ -22,7 +22,7 @@
             name = "pb-json-native";
             src = pkgs.lib.fileset.toSource {
               root = ./.;
-              fileset = pkgs.lib.fileset.unions [ ./build.zig ./build.zig.zon ./tests/consumer.c ./tests/consumer.zig ];
+              fileset = pkgs.lib.fileset.unions [ ./build.zig ./build.zig.zon ./src ./tests/consumer.c ./tests/consumer.zig ];
             };
             nativeBuildInputs = [ pkgs.zig ];
             dontConfigure = true;
@@ -46,12 +46,29 @@
             substituteInPlace "$out/lua/printable_binary.lua" \
               --replace-fail 'os.getenv("PRINTABLE_BINARY_MAP")' 'nil'
           '';
-        in { inherit native values; default = values; luajit = pkgs.luajit; });
+          library = pkgs.runCommand "pb-json-library" {} ''
+            mkdir -p "$out/lua"
+            ln -s ${values}/lua/*.lua "$out/lua/"
+            ln -s ${values}/character_map.txt "$out/"
+            cp ${./lua/pb_json.lua} "$out/lua/pb_json.lua"
+            cp ${yyjson}/LICENSE "$out/LICENSE.yyjson"
+            ln -s ${values}/LICENSE "$out/LICENSE.printable-binary"
+            cat > "$out/lua/pb_json_native.lua" <<'LUA'
+            local ffi = require("ffi")
+            ffi.cdef[=[
+            ${builtins.readFile ./src/adapter.h}
+            ]=]
+            return ffi.load("${native}/lib/libpb_json${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}")
+            LUA
+          '';
+        in { inherit native values library; default = library; luajit = pkgs.luajit; });
       checks = each (system: let p = self.packages.${system}; in {
         suite = nixpkgs.legacyPackages.${system}.runCommand "pb-json-check" {} ''
           ${p.native}/bin/test-consumer
           export LUA_PATH="${p.values}/lua/?.lua"
           ${p.luajit}/bin/luajit ${./tests/value.lua}
+          export LUA_PATH="${p.library}/lua/?.lua"
+          ${p.luajit}/bin/luajit ${./tests/document.lua}
           touch "$out"
         '';
       });

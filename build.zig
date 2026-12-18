@@ -4,9 +4,27 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const yyjson = b.dependency("yyjson", .{ .target = target, .optimize = optimize });
+    const adapter = b.addLibrary(.{
+        .name = "pb_json",
+        .linkage = .dynamic,
+        .root_module = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+    });
+    adapter.root_module.addCSourceFile(.{ .file = b.path("src/adapter.c"), .flags = &.{ "-Wall", "-Werror" } });
+    adapter.root_module.linkLibrary(yyjson.artifact("yyjson"));
+    b.installArtifact(adapter);
+
     const consumer = b.addExecutable(.{
         .name = "test-consumer",
-        .root_module = b.createModule(.{ .root_source_file = b.path("tests/consumer.zig"), .target = target, .optimize = optimize, .link_libc = true }),
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/consumer.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
     });
     consumer.root_module.addCSourceFile(.{ .file = b.path("tests/consumer.c") });
     consumer.root_module.linkLibrary(yyjson.artifact("yyjson"));

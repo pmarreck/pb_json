@@ -3,5 +3,5 @@
 ## First release
 
 - [x] Package yyjson for Zig in the fork and pin the dependency chain in Nix with an offline consumer check (impact: 10, exposure: 10, upfront: 4, carrying: 2, id: 01a28a17c58670dbb59554723bf19848, commit: f16fecc, done: 2026-12-18T12:06:16.316976063-05:00)
-- [ ] Specify and test the reversible PB string profile and explicit binary tags against the existing mapping (impact: 10, exposure: 10, upfront: 4, carrying: 2, id: 01a28a17c5be78949e47e7219ada306c)
+- [x] Specify and test the reversible PB string profile and explicit binary tags against the existing mapping (impact: 10, exposure: 10, upfront: 4, carrying: 2, id: 01a28a17c5be78949e47e7219ada306c, commit: 0625adc, done: 2026-12-18T12:07:54.402315080-05:00)
 - [ ] Ship the LuaJIT library and pb-json CLI with yyjson validation, JSON Lines streaming, precision checks and examples (impact: 10, exposure: 10, upfront: 6, carrying: 3, id: 01a28a17c60a7088865465692a40a2ab)
