@@ -49,6 +49,27 @@
               zig build "''${jobs[@]}" --system deps ${if wasm then "-Dtarget=wasm32-wasi -Doptimize=ReleaseSmall" else "-Doptimize=ReleaseSafe"} --prefix "$out"
             '';
             dontInstall = true;
+            # Zig records a per-build cache path in each wasm archive member.
+            # Repack under stable basenames in the same order, checking bytes.
+            preFixup = pkgs.lib.optionalString wasm ''
+              for lib in libpb_json.a libyyjson.a; do
+                archive="$out/lib/$lib"
+                mv "$archive" "$TMPDIR/$lib"
+                zig ar t "$TMPDIR/$lib" > members
+                objects=()
+                while read -r path; do
+                  name=$(basename "$path")
+                  test ! -e "$name"
+                  zig ar p "$TMPDIR/$lib" "$name" > "$name"
+                  test -s "$name"
+                  objects+=("$name")
+                done < members
+                zig ar rcsD "$archive" "''${objects[@]}"
+                zig ar p "$TMPDIR/$lib" > original
+                zig ar p "$archive" | cmp original -
+                zig ar t "$archive" | cmp <(printf '%s\n' "''${objects[@]}") -
+              done
+            '';
           };
           native = core false;
           wasmCore = core true;
