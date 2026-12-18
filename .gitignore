@@ -1,0 +1,11 @@
+/inbox/
+/.codescan/
+/.codex/
+/.zig-cache/
+/zig-out/
+/.nix-out/
+/result
+/result-*
+/bin/linux-*/
+/bin/macos-*/
+/bin/mswin-*/
