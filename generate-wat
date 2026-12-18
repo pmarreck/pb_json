@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+mkdir -p .nix-out wat
+# A repeated run with identical output leaves all tracked files untouched.
+generated=$(nix build .#wat --out-link .nix-out/wat --print-out-paths)
+names=()
+for name in pb-json.wat pb-json-wasi.wat NOTICE.txt; do
+    file=wat/$name
+    if [[ -e "$file" || -L "$file" ]]; then
+        if cmp -s "$file" "$generated/$name"; then continue; fi
+        if [[ -L "$file" ]] || ! git ls-files --error-unmatch "$file" >/dev/null || ! git diff --quiet -- "$file"; then
+            echo "Refusing to overwrite local edits in $file" >&2
+            exit 1
+        fi
+    fi
+    names+=("$name")
+done
+if (( ${#names[@]} == 0 )); then
+    echo "WAT sources are current"
+    exit 0
+fi
+stage=$(mktemp -d .nix-out/wat.XXXXXXXX)
+nix run .#render -- "$stage"
+for name in "${names[@]}"; do
+    cmp "$generated/$name" "$stage/$name"
+    if [[ -e wat/$name ]]; then mv "wat/$name" "$stage/$name.previous"; fi
+    mv "$stage/$name" "wat/$name"
+done
+echo "Updated generated sources in wat/"

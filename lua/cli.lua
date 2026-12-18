@@ -82,8 +82,8 @@ if lines and command == "extract" then
     usage("extract requires one document, lines selected by " .. (framing or "filename"))
 end
 
-local function convert(record, number)
-    local ok, result = pcall(run, record, pointer or literal)
+local function convert(record, number, base)
+    local ok, result = pcall(run, record, command == "validate" and base or pointer or literal)
     if not ok then
         local where = number and ("record " .. number .. " (" .. (framing or "filename") .. "): ") or ""
         fail(where .. result)
@@ -117,7 +117,7 @@ if lines then
     if path == "-" then input = C.fdopen(0, "rb") else input = C.fopen(path, "rb") end
     if input == nil then fail("cannot open input") end
     local line, capacity = ffi.new("char *[1]"), ffi.new("size_t[1]")
-    local number = 0
+    local number, base = 0, 0
     while true do
         local n = tonumber(C.getline(line, capacity, input))
         if C.ferror(input) ~= 0 then fail("input read failed") end
@@ -125,9 +125,11 @@ if lines then
             if C.feof(input) == 0 then fail("input read failed") end
             break
         end
+        local consumed = n
         if n > 0 and line[0][n-1] == 10 then n = n-1 end
         number = number + 1
-        convert(ffi.string(line[0], n), number)
+        convert(ffi.string(line[0], n), number, base)
+        base = base + consumed
     end
     C.free(line[0])
     if C.fclose(input) ~= 0 then fail("input close failed") end

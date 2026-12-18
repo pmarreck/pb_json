@@ -5,6 +5,7 @@
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
         .yyjson = .{ .path = "deps/yyjson" },
+        .printable_binary = .{ .path = "deps/printable_binary" },
     },
     .paths = .{ "build.zig", "build.zig.zon", "tests", "src", "deps" },
 }

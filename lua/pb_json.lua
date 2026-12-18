@@ -72,7 +72,6 @@ local function walk(doc, count, source, mode, option)
     end
 
     if mode == "inspect" then return stats end
-    if mode == "validate" then return true end
     if mode == "extract" then
         local p = native.pj_lookup(doc, option, #option, size)
         if p == nil then error("invalid extraction target", 0) end
@@ -85,8 +84,9 @@ end
 local function process(source, mode, option)
     assert(type(source) == "string", "expected JSON string")
     local pos, count = ffi.new("size_t[1]"), ffi.new("size_t[1]")
-    local doc = native.pj_parse(source, #source, pos, count)
-    if doc == nil then error("invalid JSON at byte " .. tonumber(pos[0]), 0) end
+    local why = ffi.new("const char *[1]")
+    local doc = native.pj_parse(source, #source, pos, count, why)
+    if doc == nil then error("invalid JSON at byte " .. tonumber(pos[0]) .. " (" .. ffi.string(why[0]) .. ")", 0) end
     ffi.gc(doc, native.pj_close)
     local ok, result = pcall(walk, doc, tonumber(count[0]), source, mode, option)
     native.pj_close(ffi.gc(doc, nil))
@@ -96,7 +96,17 @@ end
 
 function M.encode(source, literal) return process(source, "encode", literal) end
 function M.decode(source) return process(source, "decode") end
-function M.validate(source) return process(source, "validate") end
+function M.validate(source, stream_base)
+    assert(type(source) == "string", "expected JSON string")
+    local out = ffi.new("pb_json_result[1]")
+    local status = native.pb_json_process(native.PB_VALIDATE, source, #source, nil, 0, out)
+    if status == 0 then return true end
+    local reason = out[0].data ~= nil and ffi.string(out[0].data, out[0].len) or "validation failed"
+    local offset = tonumber(out[0].offset)
+    native.pb_json_release(out)
+    if stream_base then reason = reason .. " (stream byte " .. (stream_base + offset) .. ")" end
+    error(reason, 0)
+end
 function M.inspect(source) return process(source, "inspect") end
 function M.extract(source, pointer)
     assert(pointer == nil or type(pointer) == "string", "expected JSON Pointer")

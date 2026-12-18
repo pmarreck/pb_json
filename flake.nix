@@ -14,6 +14,9 @@
   outputs = { self, nixpkgs, yyjson, printable-binary }:
     let
       each = nixpkgs.lib.genAttrs (builtins.attrNames platform);
+      declarations = path: builtins.concatStringsSep "\n" (builtins.filter
+        (line: !(nixpkgs.lib.hasPrefix "#" line) && line != "extern \"C\" {" && line != "}")
+        (nixpkgs.lib.splitString "\n" (builtins.readFile path)));
       platform = {
         x86_64-linux = "linux-amd64";
         aarch64-linux = "linux-arm64";
@@ -27,8 +30,8 @@
       packages = each (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          native = assert pkgs.zig.version == "0.16.0"; pkgs.stdenvNoCC.mkDerivation {
-            name = "pb-json-native";
+          core = wasm: assert pkgs.zig.version == "0.16.0"; pkgs.stdenvNoCC.mkDerivation {
+            name = if wasm then "pb-json-wasm-core" else "pb-json-native";
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [ ./build.zig ./build.zig.zon ./src ./tests/consumer.c ./tests/consumer.zig ];
@@ -38,14 +41,21 @@
             buildPhase = ''
               mkdir deps
               ln -s ${yyjson} deps/yyjson
+              ln -s ${printable-binary} deps/printable_binary
               export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/global"
               export ZIG_LOCAL_CACHE_DIR="$TMPDIR/local"
               jobs=()
               if (( NIX_BUILD_CORES > 0 )); then jobs=(-j"$NIX_BUILD_CORES"); fi
-              zig build "''${jobs[@]}" --system deps -Doptimize=ReleaseSafe --prefix "$out"
+              zig build "''${jobs[@]}" --system deps ${if wasm then "-Dtarget=wasm32-wasi -Doptimize=ReleaseSmall" else "-Doptimize=ReleaseSafe"} --prefix "$out"
             '';
             dontInstall = true;
           };
+          native = core false;
+          wasmCore = core true;
+          ffiTest = pkgs.runCommand "test-pb-json-ffi" { nativeBuildInputs = [ pkgs.stdenv.cc ]; } ''
+            mkdir -p "$out/bin"
+            cc -UNDEBUG -Wall -Werror -I${native}/include ${./tests/ffi.c} -L${native}/lib -lpb_json -o "$out/bin/test-ffi"
+          '';
           values = pkgs.runCommand "pb-json-values" {} ''
             mkdir -p "$out/lua"
             cp ${./lua/pb_json_value.lua} "$out/lua/pb_json_value.lua"
@@ -65,7 +75,8 @@
             cat > "$out/lua/pb_json_native.lua" <<'LUA'
             local ffi = require("ffi")
             ffi.cdef[=[
-            ${builtins.readFile ./src/adapter.h}
+            ${declarations ./src/adapter.h}
+            ${declarations ./src/pb_json.h}
             ]=]
             return ffi.load("${native}/lib/libpb_json${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}")
             LUA
@@ -85,7 +96,7 @@
             echo '${builtins.toJSON { inherit revision; commit = self.rev or null; }}' > "$out/provenance.json"
           '';
         in {
-          inherit native values library;
+          inherit native values library wasmCore ffiTest;
           default = cli;
           luajit = pkgs.luajit;
           growth = pkgs.writeShellScriptBin "pb-json-growth" ''
@@ -93,16 +104,29 @@
             exec ${pkgs.luajit}/bin/luajit ${./tests/growth.lua}
           '';
           suite = self.checks.${system}.suite;
-        });
-      checks = each (system: let p = self.packages.${system}; in {
-        suite = nixpkgs.legacyPackages.${system}.runCommand "pb-json-check" {} ''
+        } // (import ./wasm { inherit pkgs yyjson printable-binary; core = wasmCore; }));
+      checks = each (system: let
+        p = self.packages.${system};
+        pkgs = nixpkgs.legacyPackages.${system};
+        wasi = pkgs.writeShellScript "pb-json-wasi" ''
+          exec ${pkgs.wasmtime}/bin/wasmtime run -C cache=n --dir . --dir ${./examples} ${p.wasm}/pb-json-wasi.wasm "$@"
+        '';
+      in {
+        suite = pkgs.runCommand "pb-json-check" {} ''
           ${p.native}/bin/test-consumer
+          ${p.ffiTest}/bin/test-ffi
           export LUA_PATH="${p.values}/lua/?.lua"
           ${p.luajit}/bin/luajit ${./tests/value.lua}
           export LUA_PATH="${p.library}/lua/?.lua"
           ${p.luajit}/bin/luajit ${./tests/document.lua}
           ${p.growth}/bin/pb-json-growth
           bash ${./tests/cli} ${p.default}/bin/pb-json ${./examples} ${platform.${system}}
+          diff -ru ${./wat} ${p.wat}
+          ${pkgs.nodejs_24}/bin/node ${./tests/wasm.mjs} ${p.wasm}/pb-json.wasm ${./examples} \
+            ${p.default}/bin/pb-json ${p.wasm}/pb-json-wasi.wasm ${p.values}/character_map.txt
+          mkdir wasi-test
+          cd wasi-test
+          bash ${./tests/cli} ${wasi} ${./examples} wasi-wasm32
           touch "$out"
         '';
       });

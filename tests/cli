@@ -79,4 +79,13 @@ IFS= read -r -t 60 line <&"${STREAM[0]}" || fail "$LINENO"
 fd=${STREAM[1]}
 exec {fd}>&-
 wait "$pid" && [[ ! -s stream-errors ]] || fail "$LINENO"
+check "$LINENO" 1 validate <<'JSON'
+{
+  "é": [1,]
+}
+JSON
+grep -Eiq 'line 2, column [0-9]+.*trailing comma' diagnostic || fail "$LINENO"
+printf '"雪"\r\n{"s":"ok\\n"}\n' >locations.jsonl
+check "$LINENO" 1 validate locations.jsonl
+grep -Eq 'record 2.*byte 8.*line 1, column 9.*unencoded.*stream byte 15' diagnostic || fail "$LINENO"
 echo "packaged CLI passed"

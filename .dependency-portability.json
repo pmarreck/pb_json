@@ -3,6 +3,12 @@
   "nixStaging": [
     {
       "manifest": "build.zig.zon",
+      "path": "deps/printable_binary",
+      "input": "printable-binary",
+      "staging": "flake.nix"
+    },
+    {
+      "manifest": "build.zig.zon",
       "path": "deps/yyjson",
       "input": "yyjson",
       "staging": "flake.nix"

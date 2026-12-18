@@ -1,13 +1,16 @@
 #include <yyjson.h>
 #include "adapter.h"
 
-pj_doc *pj_parse(const char *input, size_t len, size_t *pos, size_t *count) {
+pj_doc *pj_parse(const char *input, size_t len, size_t *pos, size_t *count, const char **why) {
     yyjson_read_err error = {0};
     // Without READ_INSITU yyjson copies the input and leaves the caller's
     // buffer untouched. Never evaluate numbers, including extreme exponents.
     pj_doc *doc = yyjson_read_opts((char *)input, len, YYJSON_READ_NUMBER_AS_RAW,
                                    NULL, &error);
-    if (!doc) *pos = error.pos;
+    if (!doc) {
+        *pos = error.pos;
+        *why = len ? error.msg : "empty input";
+    }
     else *count = yyjson_doc_get_val_count(doc);
     return doc;
 }
