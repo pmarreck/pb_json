@@ -82,12 +82,6 @@ if lines and command == "extract" then
     usage("extract requires one document, lines selected by " .. (framing or "filename"))
 end
 
-local input = io.stdin
-if path ~= "-" then
-    input = io.open(path, "rb")
-    if not input then fail("cannot open input") end
-end
-
 local function convert(record, number)
     local ok, result = pcall(run, record, pointer or literal)
     if not ok then
@@ -105,18 +99,47 @@ local function convert(record, number)
 end
 
 if lines then
+    -- LuaJIT's *l uses C string length and can truncate at a raw NUL.
+    -- POSIX getline preserves every byte and returns as soon as LF arrives.
+    local ffi = require("ffi")
+    ffi.cdef[=[
+        typedef struct pb_stream pb_stream;
+        pb_stream *fdopen(int fd, const char *mode);
+        pb_stream *fopen(const char *path, const char *mode);
+        int fclose(pb_stream *stream);
+        int feof(pb_stream *stream);
+        int ferror(pb_stream *stream);
+        ssize_t getline(char **line, size_t *capacity, pb_stream *stream);
+        void free(void *ptr);
+    ]=]
+    local C = ffi.C
+    local input
+    if path == "-" then input = C.fdopen(0, "rb") else input = C.fopen(path, "rb") end
+    if input == nil then fail("cannot open input") end
+    local line, capacity = ffi.new("char *[1]"), ffi.new("size_t[1]")
     local number = 0
     while true do
-        local line, err = input:read("*l")
-        if err then fail("input read failed") end
-        if not line then break end
+        local n = tonumber(C.getline(line, capacity, input))
+        if C.ferror(input) ~= 0 then fail("input read failed") end
+        if n < 0 then
+            if C.feof(input) == 0 then fail("input read failed") end
+            break
+        end
+        if n > 0 and line[0][n-1] == 10 then n = n-1 end
         number = number + 1
-        convert(line, number)
+        convert(ffi.string(line[0], n), number)
     end
+    C.free(line[0])
+    if C.fclose(input) ~= 0 then fail("input close failed") end
 else
+    local input = io.stdin
+    if path ~= "-" then
+        input = io.open(path, "rb")
+        if not input then fail("cannot open input") end
+    end
     local source = input:read("*a")
     if not source then fail("input read failed") end
+    if input ~= io.stdin and not input:close() then fail("input close failed") end
     convert(source)
 end
-if input ~= io.stdin and not input:close() then fail("input close failed") end
 flush()

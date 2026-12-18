@@ -51,6 +51,9 @@ check "$LINENO" 1 encode --lines <<'DATA'
 
 DATA
 : >expected
+printf '"x"\0SECRET\n' >invalid.jsonl
+check "$LINENO" 1 encode invalid.jsonl
+grep -q "record 1.*JSON at byte 3" diagnostic || fail "$LINENO"
 check "$LINENO" 1 validate <<< '"\uf000ρΒ1_!SECRET"'
 check "$LINENO" 1 encode <<< '{"SECRET":'
 check "$LINENO" 1 extract --pointer /url "$fixtures/config.pb.json"
