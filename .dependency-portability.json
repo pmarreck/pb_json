@@ -1,0 +1,11 @@
+{
+  "schema": "dependency-portability/v1",
+  "nixStaging": [
+    {
+      "manifest": "build.zig.zon",
+      "path": "deps/yyjson",
+      "input": "yyjson",
+      "staging": "flake.nix"
+    }
+  ]
+}

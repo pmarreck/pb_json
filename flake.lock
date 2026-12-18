@@ -1,0 +1,63 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1780243769,
+        "narHash": "sha256-x5UQuRsH3MqI0U9afaXSNqzTPSeZlRLvFAav2Ux1pNw=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "331800de5053fcebacf6813adb5db9c9dca22a0c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "331800de5053fcebacf6813adb5db9c9dca22a0c",
+        "type": "github"
+      }
+    },
+    "printable-binary": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797613304,
+        "narHash": "sha256-zpoM6MZQh0n0KUADVbAl/+xzQzb1Feydxhh0owKNwTA=",
+        "owner": "pmarreck",
+        "repo": "printable-binary",
+        "rev": "2a876f2300b9dfe9e08f478835b62c9db3db738f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pmarreck",
+        "repo": "printable-binary",
+        "rev": "2a876f2300b9dfe9e08f478835b62c9db3db738f",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "printable-binary": "printable-binary",
+        "yyjson": "yyjson"
+      }
+    },
+    "yyjson": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797613421,
+        "narHash": "sha256-0MtU9b4iApFg/gFN/mv13HwjDbh37lUEpbHJ0/Fk+I0=",
+        "owner": "pmarreck",
+        "repo": "yyjsonz",
+        "rev": "aee173613a1575b23e8a541f09a68b1387ad45f3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "pmarreck",
+        "repo": "yyjsonz",
+        "rev": "aee173613a1575b23e8a541f09a68b1387ad45f3",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
