@@ -37,10 +37,21 @@
             '';
             dontInstall = true;
           };
-        in { inherit native; default = native; luajit = pkgs.luajit; });
-      checks = each (system: {
+          values = pkgs.runCommand "pb-json-values" {} ''
+            mkdir -p "$out/lua"
+            cp ${./lua/pb_json_value.lua} "$out/lua/pb_json_value.lua"
+            cp ${printable-binary}/lua/{printable_binary,pb_textual}.lua "$out/lua/"
+            cp ${printable-binary}/{character_map.txt,LICENSE} "$out/"
+            # The tags don't carry a map ID. Never select a map from the environment.
+            substituteInPlace "$out/lua/printable_binary.lua" \
+              --replace-fail 'os.getenv("PRINTABLE_BINARY_MAP")' 'nil'
+          '';
+        in { inherit native values; default = values; luajit = pkgs.luajit; });
+      checks = each (system: let p = self.packages.${system}; in {
         suite = nixpkgs.legacyPackages.${system}.runCommand "pb-json-check" {} ''
-          ${self.packages.${system}.native}/bin/test-consumer
+          ${p.native}/bin/test-consumer
+          export LUA_PATH="${p.values}/lua/?.lua"
+          ${p.luajit}/bin/luajit ${./tests/value.lua}
           touch "$out"
         '';
       });
