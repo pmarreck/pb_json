@@ -1,0 +1,7 @@
+{
+  "鍵\"": ["C:\\temp\\\"notes\"", "line 1\nline 2", "literal ¶", "雪 ☕"],
+  "url": "https://example.org/a?q=x&z=1",
+  "escaped": "\u0000\t\r",
+  "binary": "\uf000ρΒ1_·Ż",
+  "numbers": [9007199254740993, -0, 1.2300, 1e+9999]
+}

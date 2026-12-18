@@ -54,4 +54,6 @@ for _, bad in ipairs({B .. " ", B .. "🙂", T .. marker, T .. pb.encode("中"),
     for _, fn in ipairs({v.encode, v.decode, v.extract}) do rejects(fn, bad) end
     assert(v.decode(v.encode(bad, true)) == bad)
 end
+local tagged = B .. "·Ż"
+assert(v.encode(v.decode(tagged)) == tagged, "chained tag must not be doubled")
 print("value codec passed")

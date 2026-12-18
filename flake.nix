@@ -14,6 +14,15 @@
   outputs = { self, nixpkgs, yyjson, printable-binary }:
     let
       each = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      platform = {
+        x86_64-linux = "linux-amd64";
+        aarch64-linux = "linux-arm64";
+        x86_64-darwin = "macos-amd64";
+        aarch64-darwin = "macos-arm64";
+      };
+      revision = if self ? rev && self ? revCount
+        then "r${toString self.revCount}-${builtins.substring 0 6 self.rev}"
+        else if self ? dirtyRev then "dirty" else "revision-unavailable";
     in {
       packages = each (system:
         let
@@ -61,7 +70,26 @@
             return ffi.load("${native}/lib/libpb_json${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}")
             LUA
           '';
-        in { inherit native values library; default = library; luajit = pkgs.luajit; });
+          main = pkgs.writeText "pb-json.lua" ''
+            package.path = "${library}/lua/?.lua"
+            local about = "pb-json 0.1.0 ${revision} | PrintableBinary JSON values | PF=${platform.${system}}${pkgs.lib.optionalString pkgs.stdenv.isLinux " VARIANT=gnu"}"
+            ${builtins.readFile ./lua/cli.lua}
+          '';
+          cli = pkgs.runCommand "pb-json-0.1.0" { meta.mainProgram = "pb-json"; } ''
+            mkdir -p "$out/bin"
+            cat > "$out/bin/pb-json" <<'SCRIPT'
+            #!${pkgs.runtimeShell}
+            exec ${pkgs.luajit}/bin/luajit -E ${main} "$@"
+            SCRIPT
+            chmod +x "$out/bin/pb-json"
+            echo '${builtins.toJSON { inherit revision; commit = self.rev or null; }}' > "$out/provenance.json"
+          '';
+        in {
+          inherit native values library;
+          default = cli;
+          luajit = pkgs.luajit;
+          suite = self.checks.${system}.suite;
+        });
       checks = each (system: let p = self.packages.${system}; in {
         suite = nixpkgs.legacyPackages.${system}.runCommand "pb-json-check" {} ''
           ${p.native}/bin/test-consumer
@@ -69,6 +97,7 @@
           ${p.luajit}/bin/luajit ${./tests/value.lua}
           export LUA_PATH="${p.library}/lua/?.lua"
           ${p.luajit}/bin/luajit ${./tests/document.lua}
+          bash ${./tests/cli} ${p.default}/bin/pb-json ${./examples} ${platform.${system}}
           touch "$out"
         '';
       });

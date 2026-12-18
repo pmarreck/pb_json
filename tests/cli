@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -u
+cli=$1
+fixtures=$2
+platform=$3
+fail() { printf 'CLI check failed at line %d\n' "$1" >&2; exit 1; }
+check() {
+    local caller=$1 code=$2 status=0
+    shift 2
+    "$cli" "$@" >actual 2>diagnostic || status=$?
+    [[ "$status" == "$code" ]] || fail "$caller"
+    if (( code == 0 )); then
+        [[ ! -s diagnostic ]] || fail "$caller"
+    else
+        [[ -s diagnostic ]] && ! grep -q SECRET diagnostic || fail "$caller"
+    fi
+    cmp expected actual || fail "$caller"
+}
+
+cat "$fixtures/config.pb.json" >expected || fail "$LINENO"
+check "$LINENO" 0 encode "$fixtures/config.json"
+cat "$fixtures/config.json" >expected || fail "$LINENO"
+check "$LINENO" 0 decode - < "$fixtures/config.pb.json"
+: >expected
+check "$LINENO" 0 validate "$fixtures/config.pb.json"
+printf '{"text":6,"bytewise":1,"textual":0}\n' >expected
+check "$LINENO" 0 inspect "$fixtures/config.pb.json"
+printf '\0\377' >expected
+check "$LINENO" 0 --pointer /binary extract "$fixtures/config.pb.json"
+check "$LINENO" 0 extract <<< '"\uf000ρΒ1_·Ż"'
+printf '"ρΒ1_¶"\n' >expected
+check "$LINENO" 0 --literal-tags encode <<< '"\uf000ρΒ1_¶"'
+printf '"¶"\n{"key":"·"}\n' >expected
+printf '%s\n%s' '"\n"' '{"key":"\u0000"}' >records.jsonl
+check "$LINENO" 0 encode --lines <records.jsonl
+check "$LINENO" 0 encode records.jsonl
+cp expected records.pb.ndjson || fail "$LINENO"
+cp expected records.pb.jsonl || fail "$LINENO"
+printf '%s\n%s\n' '"\n"' '{"key":"\u0000"}' >expected
+check "$LINENO" 0 decode records.pb.ndjson
+check "$LINENO" 0 decode records.pb.jsonl
+printf '"¶"\n' >expected
+check "$LINENO" 1 --lines encode <<'DATA'
+"\n"
+{"SECRET":0,"SECRET":1}
+"skipped"
+DATA
+grep -q 'record 2.*duplicate' diagnostic || fail "$LINENO"
+check "$LINENO" 1 encode --lines <<'DATA'
+"\n"
+
+DATA
+: >expected
+check "$LINENO" 1 validate <<< '"\uf000ρΒ1_!SECRET"'
+check "$LINENO" 1 encode <<< '{"SECRET":'
+check "$LINENO" 1 extract --pointer /url "$fixtures/config.pb.json"
+check "$LINENO" 1 --document validate records.pb.jsonl
+check "$LINENO" 1 encode absent-SECRET
+check "$LINENO" 2 decode --literal-tags
+check "$LINENO" 2 extract --lines
+check "$LINENO" 2 encode --unknown
+check "$LINENO" 2 inspect --pointer /
+check "$LINENO" 2 encode --lines --document
+check "$LINENO" 2
+PF=bad "$cli" --about >actual 2>diagnostic || fail "$LINENO"
+[[ $(wc -l <actual) == 1 && ! -s diagnostic ]] || fail "$LINENO"
+grep -Fq "PF=$platform" actual || fail "$LINENO"
+"$cli" --help >actual 2>diagnostic && grep -q 'literal-tags' actual && [[ ! -s diagnostic ]] || fail "$LINENO"
+
+# The producer keeps stdin open until it receives the first result.
+coproc STREAM { "$cli" encode --lines 2>stream-errors; }
+pid=$STREAM_PID
+printf '%s\n' '"\n"' >&"${STREAM[1]}" || fail "$LINENO"
+IFS= read -r -t 60 line <&"${STREAM[0]}" || fail "$LINENO"
+[[ "$line" == '"¶"' ]] || fail "$LINENO"
+fd=${STREAM[1]}
+exec {fd}>&-
+wait "$pid" && [[ ! -s stream-errors ]] || fail "$LINENO"
+echo "packaged CLI passed"

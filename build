@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) pf=linux-amd64 ;;
+    Linux-aarch64) pf=linux-arm64 ;;
+    Darwin-x86_64) pf=macos-amd64 ;;
+    Darwin-arm64) pf=macos-arm64 ;;
+    *) echo "Unsupported host" >&2; exit 1 ;;
+esac
+case "$#" in
+    0) ;;
+    1) case "$1" in
+        --all|--all-plats|--all-platforms)
+            for system in x86_64-linux aarch64-linux x86_64-darwin aarch64-darwin; do
+                nix build --no-link ".#packages.$system.default"
+            done ;;
+        --all-impls|--all-implementations) ;;
+        *) echo "Usage: ./build [--all]" >&2; exit 2 ;;
+    esac ;;
+    *) echo "Usage: ./build [--all]" >&2; exit 2 ;;
+esac
+mkdir -p .nix-out "bin/$pf"
+out=".nix-out/$pf"
+entry="bin/$pf/pb-json"
+target="../../$out/bin/pb-json"
+if [[ -e "$entry" || -L "$entry" ]]; then
+    [[ -L "$entry" && $(readlink "$entry") == "$target" ]] || {
+        echo "Refusing to replace unrelated command" >&2
+        exit 1
+    }
+fi
+nix build .#default --out-link "$out"
+identity=$("$out/bin/pb-json" --about)
+[[ "$identity" == *"PF=$pf"* ]] || exit 1
+if [[ ! -L "$entry" ]]; then ln -s "$target" "$entry"; fi
+printf '%s\n' "$identity"

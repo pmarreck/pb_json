@@ -91,13 +91,12 @@ local function transform(s, reading, literal)
 end
 
 function M.encode(s, literal)
-    local result, kind = transform(s, false, literal)
-    return result, kind
+    -- A nested call can pass the decoder’s second result as another argument.
+    return transform(s, false, literal == true)
 end
 
 function M.decode(s)
-    local result, kind = transform(s, true)
-    return result, kind
+    return transform(s, true)
 end
 
 function M.extract(s)

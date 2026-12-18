@@ -1,0 +1,7 @@
+{
+  "鍵\"": ["C:⧷temp⧷ˮnotesˮ", "line 1¶line 2", "literal ¶", "雪 ☕"],
+  "url": "https://example.org/a?q=x&z=1",
+  "escaped": "·⇥⏎",
+  "binary": "\uf000ρΒ1_·Ż",
+  "numbers": [9007199254740993, -0, 1.2300, 1e+9999]
+}
