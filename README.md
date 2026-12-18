@@ -20,6 +20,10 @@ spelling. Duplicate decoded keys, malformed Unicode and invalid PB values
 are errors. JSON whitespace, member order and number tokens survive unchanged.
 Strings that change may acquire different JSON escape spellings.
 
+The [WebAssembly and C guide](wasm/README.md) covers the import-free
+library, the standalone WASI command and the native C ABI. Use
+`./build --wasm` to assemble both tracked WAT modules.
+
 ## Run it
 
 Use Nix with flakes enabled. Run these commands from the project root.
@@ -63,6 +67,25 @@ offsets start at 0 within each record. A failed record stops the stream.
 Earlier output remains available. Single documents and individual lines
 must fit in memory.
 
+### Locate validation errors
+
+`validate` reports the first syntax error, duplicate decoded key or invalid
+PB spelling. Line and column start at 1. Columns count Unicode scalars in
+the original JSON, including any escape syntax. In line mode the location
+is relative to that record and the stream byte counts from the beginning
+of the input, including LF or CRLF.
+
+```sh
+printf '"雪"\r\n{"s":"ok\\n"}\n' | ./run validate --lines
+```
+
+```text
+pb-json: record 2 (--lines): invalid PB at byte 8 (line 1, column 9): invalid unencoded control, quote or backslash in PB text (stream byte 15)
+```
+
+Here the newline was written as the JSON escape `\n`. In a PB value its
+spelling is `¶`. Use `encode` to import ordinary JSON.
+
 ## Reuse from LuaJIT
 
 ```sh
@@ -99,13 +122,15 @@ The flake locks Nixpkgs (Zig 0.16.0, LuaJIT and test tools),
 [PrintableBinary](https://github.com/pmarreck/printable-binary/tree/2a876f2300b9dfe9e08f478835b62c9db3db738f)
 and [yyjsonz](https://github.com/pmarreck/yyjsonz/tree/aee173613a1575b23e8a541f09a68b1387ad45f3).
 The fork adds Zig packaging to yyjson 0.13.0. Nix stages the locked source
-as `deps/yyjson` for `build.zig.zon`. Zig package fetching is disabled.
+as `deps/yyjson` and PrintableBinary as `deps/printable_binary` for
+`build.zig.zon`. Zig package fetching is disabled.
 The Lua package uses the pinned character table even if
 `PRINTABLE_BINARY_MAP` is set.
 
-A small C adapter built with Zig reads strict JSON through yyjson with
-raw number tokens. The Lua walker visits the immutable tree iteratively
-and uses yyjson to quote changed strings. When updating yyjson, verify its
+A small C adapter reads strict JSON through yyjson with raw number tokens.
+The native CLI uses the Zig C ABI for validation and LuaJIT for conversion.
+Both walkers visit the immutable tree iteratively and use yyjson to quote
+changed strings. When updating yyjson, verify its
 contiguous preorder layout against the adapter and run the entire suite.
 
 `./test` builds and reruns the sandbox checks, including the Zig consumer,
