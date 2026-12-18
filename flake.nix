@@ -13,7 +13,7 @@
   };
   outputs = { self, nixpkgs, yyjson, printable-binary }:
     let
-      each = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      each = nixpkgs.lib.genAttrs (builtins.attrNames platform);
       platform = {
         x86_64-linux = "linux-amd64";
         aarch64-linux = "linux-arm64";
@@ -88,6 +88,10 @@
           inherit native values library;
           default = cli;
           luajit = pkgs.luajit;
+          growth = pkgs.writeShellScriptBin "pb-json-growth" ''
+            export LUA_PATH="${library}/lua/?.lua"
+            exec ${pkgs.luajit}/bin/luajit ${./tests/growth.lua}
+          '';
           suite = self.checks.${system}.suite;
         });
       checks = each (system: let p = self.packages.${system}; in {
@@ -97,6 +101,7 @@
           ${p.luajit}/bin/luajit ${./tests/value.lua}
           export LUA_PATH="${p.library}/lua/?.lua"
           ${p.luajit}/bin/luajit ${./tests/document.lua}
+          ${p.growth}/bin/pb-json-growth
           bash ${./tests/cli} ${p.default}/bin/pb-json ${./examples} ${platform.${system}}
           touch "$out"
         '';
