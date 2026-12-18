@@ -1,0 +1,116 @@
+# PB JSON
+
+`pb-json` makes controls, quotes and backslashes visible in string values
+while keeping the document valid UTF-8 JSON. For example, start with
+
+```json
+{"path":"C:\\temp\\\"x\"","line":"one\ntwo","literal":"¶","n":9007199254740993}
+```
+
+Encoding gives the following document. The small prefix before the second
+paragraph sign is U+F000. Some fonts hide it.
+
+```json
+{"path":"C:⧷temp⧷ˮxˮ","line":"one¶two","literal":"¶","n":9007199254740993}
+```
+
+See the [original fixture](examples/config.json), its [PB equivalent](examples/config.pb.json)
+and the [draft wire format](FORMAT.md). Keys keep their original JSON
+spelling. Duplicate decoded keys, malformed Unicode and invalid PB values
+are errors. JSON whitespace, member order and number tokens survive unchanged.
+Strings that change may acquire different JSON escape spellings.
+
+## Run it
+
+Use Nix with flakes enabled. Run these commands from the project root.
+
+```sh
+./build
+./run encode examples/config.json
+./run validate examples/config.pb.json
+./run inspect examples/config.pb.json
+./run decode examples/config.pb.json
+./run extract --pointer /binary examples/config.pb.json | od -An -tx1
+./test
+```
+
+`./build` links the Nix command under `bin/<PF>/pb-json`. For repeated use,
+call that command directly. `./run` resolves the current build through Nix.
+The CLI is a Nix package for Linux and macOS on amd64 and arm64. It needs
+its Nix closure. Use `--about` to see the build identity and platform.
+
+* `encode` reads ordinary JSON. `decode` reads PB JSON. Choose a direction
+  explicitly, even for a root string. Both preserve valid whole-value
+  PrintableBinary v1 tags. Use `encode --literal-tags` to import a document
+  where all tag-shaped strings are literal text.
+* `validate` checks a PB document and produces no output on success.
+  `inspect` performs the same checks and writes a JSON object with counts of
+  `text`, `bytewise` and `textual` string values. Keys are excluded.
+* `extract` validates the whole PB document before writing raw bytes, with
+  no newline added. The target must be a tagged string. Omit `--pointer`
+  for the root or supply a JSON Pointer such as `/items/0/blob`. Escape
+  a slash as `~1` and a tilde as `~0`. The example above prints `00 ff`.
+* Input defaults to stdin. Use a filename or `-` and redirect stdout as
+  needed. A `.jsonl` or `.ndjson` suffix selects line mode, including
+  `.pb.jsonl` and `.pb.ndjson`. Otherwise the default is one document.
+  Override with `--lines` or `--document`. Line mode buffers one record
+  at a time, rejects blank lines and finishes each output record with LF.
+  It accepts an empty stream. Extraction requires one document.
+
+Exit status is 0 for success, 1 for input or I/O errors and 2 for usage
+errors. Diagnostics go to stderr. Record numbers start at 1 and byte
+offsets start at 0 within each record. A failed record stops the stream.
+Earlier output remains available. Single documents and individual lines
+must fit in memory.
+
+## Reuse from LuaJIT
+
+```sh
+nix build .#library --out-link result-library
+nix build .#luajit --out-link result-luajit
+LUA_PATH="$PWD/result-library/lua/?.lua;;" result-luajit/bin/luajit - <<'LUA'
+local doc = require("pb_json")
+local value = require("pb_json_value")
+assert(value.encode("\n") == "¶")
+local source = [=[{"a":["\\","\n"]}]=]
+local wire = doc.encode(source)
+assert(doc.validate(wire))
+assert(doc.inspect(wire).text == 2)
+assert(doc.decode(wire) == source)
+assert(doc.extract([=[{"b":"\uf000ρΒ1_·Ż"}]=], "/b") == "\0\255")
+LUA
+```
+
+`pb_json` takes complete documents as strings. Its five functions correspond
+to the commands above. `inspect` returns a Lua table. For literal mode pass
+`true` as the second argument of `encode`. Errors raise Lua exceptions, so
+use `pcall` at an input boundary.
+
+For another JSON parser, build `.#values` and use only `pb_json_value`.
+Call `encode(s[, literal])` or `decode(s)` on decoded UTF-8 string values.
+The first result is the transformed string and the second is its category.
+`extract(s)` returns raw bytes from a validated tag. A custom parser must
+preserve number tokens and check duplicate decoded keys before constructing
+a dictionary. Pass keys through unchanged.
+
+## Dependencies and verification
+
+The flake locks Nixpkgs (Zig 0.16.0, LuaJIT and test tools),
+[PrintableBinary](https://github.com/pmarreck/printable-binary/tree/2a876f2300b9dfe9e08f478835b62c9db3db738f)
+and [yyjsonz](https://github.com/pmarreck/yyjsonz/tree/aee173613a1575b23e8a541f09a68b1387ad45f3).
+The fork adds Zig packaging to yyjson 0.13.0. Nix stages the locked source
+as `deps/yyjson` for `build.zig.zon`. Zig package fetching is disabled.
+The Lua package uses the pinned character table even if
+`PRINTABLE_BINARY_MAP` is set.
+
+A small C adapter built with Zig reads strict JSON through yyjson with
+raw number tokens. The Lua walker visits the immutable tree iteratively
+and uses yyjson to quote changed strings. When updating yyjson, verify its
+contiguous preorder layout against the adapter and run the entire suite.
+
+`./test` builds and reruns the sandbox checks, including the Zig consumer,
+both Lua APIs, the packaged command and a pipe that stays open until a
+record comes back. After fetching inputs, use `./test --offline`.
+`./big_o` runs the bounded traversal checks separately. These count token
+visits and Lua search distances for growing arrays, escaped quotes and
+nested objects. They do not measure work inside the native parser.
