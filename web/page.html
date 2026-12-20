@@ -5,6 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Convert between JSON and PB JSON locally. Edit either document, check the round trip and inspect the exact UTF-8 bytes.">
 <title>PB JSON · Interactive round trip</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="PB JSON · Make escapes readable">
+<meta property="og:description" content="Edit nested JSON, compare the UTF-8 byte counts and check the round trip in your browser.">
+<meta property="og:url" content="https://pmarreck.github.io/pb_json/README.html">
+<meta property="og:image" content="https://pmarreck.github.io/pb_json/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Nested JSON and PB JSON side by side with their UTF-8 sizes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PB JSON · Make escapes readable">
+<meta name="twitter:description" content="Edit nested JSON, compare the UTF-8 byte counts and check the round trip in your browser.">
+<meta name="twitter:image" content="https://pmarreck.github.io/pb_json/preview.png">
+<meta name="twitter:image:alt" content="Nested JSON and PB JSON side by side with their UTF-8 sizes.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23102e31'/%3E%3Cpath d='M19 25V9h-3v16h-3v-7a6 6 0 010-12h12v3h-3v16Z' fill='%23dcff89'/%3E%3C/svg%3E">
 <script type="application/json" id="frontmatter">@@META@@</script>
 <style>@@STYLE@@</style>
@@ -21,21 +34,22 @@
     <div class="toolbar" hidden>
       <p id="hint">Edit either document to convert it.</p>
       <div class="buttons">
-        <button id="sample">Load larger example</button>
+        <button id="all-controls">All 32 controls</button>
+        <button id="sample">Paths &amp; tags</button>
         <button id="reset">Reset</button>
       </div>
     </div>
     <div class="panes">
       <section>
         <div class="bar">
-          <h2 id="plain-label">Ordinary JSON</h2><span class="size"></span>
+          <h2 id="plain-label">Ordinary JSON</h2><span class="size">@@FIRST@@ bytes</span>
           <button hidden aria-label="Copy ordinary JSON">Copy</button>
         </div>
         <pre id="plain"><code>@@ORDINARY@@</code></pre>
       </section>
       <section>
         <div class="bar">
-          <h2 id="wire-label">PB JSON</h2><span class="size"></span>
+          <h2 id="wire-label">PB JSON</h2><span class="size">@@SECOND@@ bytes</span>
           <button hidden aria-label="Copy PB JSON">Copy</button>
         </div>
         <pre id="wire"><code>@@PB@@</code></pre>
@@ -43,6 +57,7 @@
     </div>
     <div class="feedback">
       <output id="status">Static example. Live editing requires JavaScript, WebAssembly and Web Workers.</output>
+      <span id="delta"></span>
       <button id="inspect" aria-expanded="false" aria-controls="bytes" hidden>UTF-8 bytes</button>
     </div>
     <div id="bytes" hidden>
@@ -61,6 +76,9 @@
       <div><dt>Newline</dt><dd><code>\n</code> <span>→</span> ¶</dd></div>
       <div><dt>Tab</dt><dd><code>\t</code> <span>→</span> ⇥</dd></div>
     </dl>
+    <p>@@GUIDE@@</p>
+    <p>Totals count every UTF-8 byte in each document, including quotes, indentation and line breaks.
+      Compare the nested path with all 32 ASCII controls to see when the PB form grows or shrinks.</p>
     <p>Only string values change, including strings inside arrays. Keys, number spellings,
       whitespace and member order stay intact. A changed string can come back with different
       JSON escapes. For instance, <code>"\u000a"</code> may return as <code>"\n"</code>.</p>
@@ -82,7 +100,7 @@
 </main>
 <footer>
   <details><summary>Third-party notices</summary><pre>@@NOTICE@@</pre></details>
-  <p>PB JSON · @@REVISION@@</p>
+  <p><a href="https://github.com/pmarreck/pb_json">PB JSON on GitHub</a> · @@REVISION@@</p>
 </footer>
 <template id="fixture">@@FIXTURE@@</template>
 <script type="text/plain" id="wasm">@@WASM@@</script>

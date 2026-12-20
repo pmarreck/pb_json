@@ -1,14 +1,14 @@
 # PB JSON
 
-Read paths and line breaks without counting backslashes. PB JSON keeps
-every digit intact. Convert and validate JSON with the CLI, LuaJIT, Zig,
-C or WebAssembly. Try encoding this document.
+Read JSON without counting backslashes. Convert and validate string values
+with the CLI, LuaJIT, Zig, C or WebAssembly while preserving every digit.
+Try a Windows path in a JSON object stored as a string.
 
 ```json
 {
-  "path": "C:\\log\\a.txt",
-  "雪": ["\"hi\"", "a\nb\t"],
-  "literal": "¶",
+  "json": "{\"p\":\"C:\\\\tmp\\\\a\"}",
+  "path": "\\\\srv\\logs\\a",
+  "雪": ["\r\n\t\u0000", "¶"],
   "id": 9007199254740993
 }
 ```
@@ -18,9 +18,9 @@ The literal ¶ gets a U+F000 prefix that some fonts hide.
 
 ```json
 {
-  "path": "C:⧷log⧷a.txt",
-  "雪": ["ˮhiˮ", "a¶b⇥"],
-  "literal": "¶",
+  "json": "{ˮpˮ:ˮC:⧷⧷tmp⧷⧷aˮ}",
+  "path": "⧷⧷srv⧷logs⧷a",
+  "雪": ["⏎¶⇥·", "¶"],
   "id": 9007199254740993
 }
 ```
@@ -29,6 +29,12 @@ The literal ¶ gets a U+F000 prefix that some fonts hide.
 `.nix-out/readme/README.html` in a browser. Edit either document to
 convert it, check the round trip and inspect UTF-8 bytes. The single file
 includes the [demo code](web/) and the WebAssembly library.
+
+[PrintableBinary](https://github.com/pmarreck/printable_binary) chooses
+glyphs that suggest the original character, fit one cell in common
+monospaced terminals and use as few UTF-8 bytes as practical. Width can
+vary by font. A backslash costs two bytes as `\\` in JSON and three as ⧷
+in PB JSON. A NUL shrinks from six bytes as `\u0000` to two as ·.
 
 See the [larger fixture](examples/config.json), its [PB equivalent](examples/config.pb.json)
 and the [draft wire format](FORMAT.md). Keys keep their original JSON
@@ -134,8 +140,10 @@ a dictionary. Pass keys through unchanged.
 
 ## Dependencies and verification
 
+[![Mechatron Prime CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fthelio-nixos.tail66c90.ts.net%2Fbadges%2Fpb_json.json&style=for-the-badge)](https://thelio-nixos.tail66c90.ts.net/mechatron-prime/)
+
 The flake locks Nixpkgs (Zig 0.16.0, LuaJIT and test tools),
-[PrintableBinary](https://github.com/pmarreck/printable-binary/tree/2a876f2300b9dfe9e08f478835b62c9db3db738f)
+[PrintableBinary](https://github.com/pmarreck/printable_binary/tree/2a876f2300b9dfe9e08f478835b62c9db3db738f)
 and [yyjsonz](https://github.com/pmarreck/yyjsonz/tree/aee173613a1575b23e8a541f09a68b1387ad45f3).
 The fork adds Zig packaging to yyjson 0.13.0. Nix stages the locked source
 as `deps/yyjson` and PrintableBinary as `deps/printable_binary` for

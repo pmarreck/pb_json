@@ -12,12 +12,17 @@ const block = language => Array.from(md.matchAll(/^```(\w+)\n([\s\S]*?)\n```$/gm
   .filter(match => match[1] === language).map(match => match[2]);
 const [ordinary, pb] = block("json");
 const [commands] = block("sh");
-if (!lead || !ordinary || !pb || !commands) throw Error("Missing README opening, example pair or commands");
+const glyphs = md.split("\n\n").find(p => p.startsWith("[PrintableBinary]("));
+if (!lead || !ordinary || !pb || !commands || !glyphs) throw Error("Missing README content");
+const guide = escape(glyphs)
+  .replace(/^\[PrintableBinary\]\((https:\/\/github\.com\/[\w/-]+)\)/, '<a href="$1">PrintableBinary</a>')
+  .replace(/`([^`]+)`/g, "<code>$1</code>");
 
 const parts = {
   META: json({schema: 1, kind: "guide", title: "PB JSON", language: "en", revision,
               sources: ["README.md", "examples/config.json", "wat/pb-json.wat"]}),
   LEAD: escape(lead), ORDINARY: escape(ordinary), PB: escape(pb),
+  FIRST: Buffer.byteLength(ordinary), SECOND: Buffer.byteLength(pb), GUIDE: guide,
   COMMANDS: escape(commands), REVISION: escape(revision),
   NOTICE: escape(read(wasm + "/NOTICE.txt")),
   FIXTURE: escape(read(fixture)),

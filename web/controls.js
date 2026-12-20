@@ -1,3 +1,11 @@
+function sizeDifference(plain, pb) {
+  if (plain === pb) return "Same UTF-8 size";
+  const amount = Math.abs(pb - plain);
+  const percent = (100 * amount / plain).toFixed(1);
+  return "PB " + (pb > plain ? "+" : "−") + amount + (amount === 1 ? " byte" : " bytes")
+    + " (" + percent + "% " + (pb > plain ? "larger" : "smaller") + ")";
+}
+
 // The worker gets no access to the document. Terminating the previous worker
 // also discards its linear memory and any unfinished conversions.
 function singleJob(source, receive, failed) {

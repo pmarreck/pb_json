@@ -15,7 +15,9 @@ const read = id => {
 };
 assert.equal(JSON.parse(read("frontmatter")).schema, 1);
 assert(!page.includes("@@"));
-assert(!page.match(/\b(?:src|href)="(?!#|data:)/));
+assert(!page.match(/\bsrc=/));
+assert(!page.match(/\bhref="(?!#|data:|https:\/\/github\.com\/pmarreck\/(?:pb_json|printable_binary)")/));
+assert(page.includes('href="https://github.com/pmarreck/printable_binary">PrintableBinary</a>'));
 assert(page.includes(readFileSync(wasm + "/NOTICE.txt", "utf8")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")));
 const bytes = Buffer.from(read("wasm"), "base64");
@@ -32,6 +34,14 @@ function convert(text, decode = false) {
   return result;
 }
 const source = read("plain"), wire = read("wire");
+assert.deepEqual(Array.from(page.matchAll(/class="size">(\d+) bytes/g), m => Number(m[1])),
+                 [Buffer.byteLength(source), Buffer.byteLength(wire)]);
+assert(source.includes("\\\\\\\\") && source.includes("\\u0000"));
+assert(Buffer.byteLength(wire) > Buffer.byteLength(source));
+const controls = JSON.stringify(Array.from({length: 32}, (_, i) => String.fromCharCode(i)));
+const compact = convert(controls).value;
+assert(Buffer.byteLength(compact) < Buffer.byteLength(controls));
+assert.deepEqual(JSON.parse(convert(compact, true).value), JSON.parse(controls));
 for (const [input, output, decode] of [[source, wire, false], [wire, source, true]]) {
   assert.equal(execFileSync(cli, [decode ? "decode" : "encode"], {input, encoding: "utf8"}), output);
   const actual = convert(input, decode);
@@ -66,6 +76,9 @@ function tick() {
   callback();
 }
 runInNewContext(read("controls"), context);
+assert.equal(context.sizeDifference(131, 140), "PB +9 bytes (6.9% larger)");
+assert.equal(context.sizeDifference(10, 9), "PB −1 byte (10.0% smaller)");
+assert.equal(context.sizeDifference(37, 37), "Same UTF-8 size");
 const task = context.singleJob("", data => messages.push(data), error => messages.push(error));
 task.start("typing", 120);
 task.start("first", 0);

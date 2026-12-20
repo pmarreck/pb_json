@@ -33,7 +33,7 @@ function refresh(i) {
     return Infinity;
   }
   const bytes = utf8.encode(text);
-  sizes[i].textContent = bytes.length + " B";
+  sizes[i].textContent = bytes.length + (bytes.length === 1 ? " byte" : " bytes");
   if (!byId("bytes").hidden) {
     dumps[i].textContent = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(" ").toUpperCase();
   }
@@ -74,16 +74,20 @@ async function main() {
     const to = 1 - from;
     editors[to].value = result.value;
     copies[to].disabled = false;
-    refresh(to);
+    const outputBytes = refresh(to);
+    const [plain, pb] = from === 0 ? [inputBytes, outputBytes] : [outputBytes, inputBytes];
+    byId("delta").textContent = sizeDifference(plain, pb);
     if (result.reverseError) return fail("Reverse conversion failed · " + result.reverseError);
     report(result.exact ? "exact" : "changed", result.exact
       ? "Round trip verified · identical bytes"
       : "Round trip changed bytes · check string escapes or reserved tags");
   }, fail);
 
+  let inputBytes;
   function convert(i, delay) {
     job.cancel();
     from = i;
+    byId("delta").textContent = "";
     const to = 1 - i;
     for (const editor of editors) editor.removeAttribute("aria-invalid");
     if (ready) {
@@ -92,13 +96,19 @@ async function main() {
       copies[i].disabled = false;
       refresh(to);
     }
-    if (refresh(i) > 16384) return fail("Input exceeds 16 KiB. Shorten the document or use the CLI.");
+    inputBytes = refresh(i);
+    if (inputBytes > 16384) return fail("Input exceeds 16 KiB. Shorten the document or use the CLI.");
     if (/[\ud800-\udfff]/u.test(editors[i].value)) return fail("Input contains an unpaired surrogate.");
     report("pending", "Checking round trip…");
     job.start({module, text: editors[i].value, decode: i === 1}, delay);
   }
 
   inspect.onclick = () => showBytes(byId("bytes").hidden);
+  byId("all-controls").onclick = () => {
+    // Construct this fixture only. User documents always go straight to Wasm.
+    editors[0].value = JSON.stringify(Array.from({length: 32}, (_, i) => String.fromCharCode(i)));
+    convert(0, 0);
+  };
   byId("sample").onclick = () => {
     editors[0].value = byId("fixture").content.textContent;
     convert(0, 0);

@@ -50,7 +50,7 @@ button:enabled:hover, #inspect[aria-expanded=true] { background: #2c5353; border
 .bar { padding: 12px var(--pad) 6px; gap: 10px }
 .bar h2 { font-size: 18px; letter-spacing: -.02em }
 .panes section + section h2, .panes section + section h3 { color: var(--lime) }
-.size { font: 13px var(--mono); color: #afc8c7 }
+.size { font: 14px var(--mono); color: #d7ebe8 }
 .bar button { margin-left: auto; padding: 6px 10px; font-size: 13px; min-height: 34px }
 textarea, pre, code, dd, footer { font-family: var(--mono) }
 textarea, pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 }
@@ -61,7 +61,7 @@ textarea, .bar + pre {
 textarea { height: 12em; resize: vertical; min-height: 7em; caret-color: var(--lime) }
 textarea:focus { outline-offset: -3px; outline-color: var(--lime) }
 textarea[aria-invalid=true] { outline: 2px solid #ffb6ab; outline-offset: -2px }
-.feedback { border-top: 1px solid var(--edge); flex-wrap: nowrap }
+.feedback { border-top: 1px solid var(--edge); flex-wrap: wrap }
 #inspect { flex: none }
 #inspect::before { content: "+ "; color: var(--lime) }
 #inspect[aria-expanded=true]::before { content: "− " }
@@ -83,6 +83,7 @@ dd span { color: var(--accent) }
 #cli pre { padding: 18px 24px; background: var(--ink); border-radius: 12px; color: white; font-size: 15px }
 footer { padding: 22px 0; border-top: 1px solid #c9d6cf; font-size: 13px }
 footer pre { margin-top: 16px }
+@media (min-width: 801px) and (max-width: 940px) { textarea { height: 13em } }
 @media (max-width: 800px) {
   .panes { grid-template-columns: 1fr }
   .panes section + section { border: 0; border-top: 1px solid var(--edge) }
@@ -104,7 +105,19 @@ footer pre { margin-top: 16px }
   .bar h2 { font-size: 16px }
   dl div { padding: 12px }
 }
+
+#guide a, footer a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
+#delta { font: 14px var(--mono); color: white }
+#delta:empty { display: none }
+@media (max-width: 450px) {
+  textarea { height: 11.2em }
+  .buttons, .bar { gap: 4px; flex-wrap: wrap }
+  .buttons button { font-size: 13px; padding-inline: 7px }
+  .size { font-size: 13px; margin-left: 4px }
+  #delta { order: 3 }
+}
 @media (max-width: 355px) {
   nav { font-size: 12px; gap: 8px }
-  textarea { height: 11.2em }
+  textarea { height: 14em }
+  .buttons button { font-size: 12px; padding-inline: 6px }
 }
