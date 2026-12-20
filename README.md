@@ -1,20 +1,36 @@
 # PB JSON
 
-`pb-json` makes controls, quotes and backslashes visible in string values
-while keeping the document valid UTF-8 JSON. For example, start with
+Read paths and line breaks without counting backslashes. PB JSON keeps
+every digit intact. Convert and validate JSON with the CLI, LuaJIT, Zig,
+C or WebAssembly. Try encoding this document.
 
 ```json
-{"path":"C:\\temp\\\"x\"","line":"one\ntwo","literal":"¶","n":9007199254740993}
+{
+  "path": "C:\\log\\a.txt",
+  "雪": ["\"hi\"", "a\nb\t"],
+  "literal": "¶",
+  "id": 9007199254740993
+}
 ```
 
-Encoding gives the following document. The small prefix before the second
-paragraph sign is U+F000. Some fonts hide it.
+`pb-json encode` writes the following PB JSON. A newline becomes ¶.
+The literal ¶ gets a U+F000 prefix that some fonts hide.
 
 ```json
-{"path":"C:⧷temp⧷ˮxˮ","line":"one¶two","literal":"¶","n":9007199254740993}
+{
+  "path": "C:⧷log⧷a.txt",
+  "雪": ["ˮhiˮ", "a¶b⇥"],
+  "literal": "¶",
+  "id": 9007199254740993
+}
 ```
 
-See the [original fixture](examples/config.json), its [PB equivalent](examples/config.pb.json)
+**Try it offline.** Run `./build --readme` with Nix and open
+`.nix-out/readme/README.html` in a browser. Edit either document to
+convert it, check the round trip and inspect UTF-8 bytes. The single file
+includes the [demo code](web/) and the WebAssembly library.
+
+See the [larger fixture](examples/config.json), its [PB equivalent](examples/config.pb.json)
 and the [draft wire format](FORMAT.md). Keys keep their original JSON
 spelling. Duplicate decoded keys, malformed Unicode and invalid PB values
 are errors. JSON whitespace, member order and number tokens survive unchanged.

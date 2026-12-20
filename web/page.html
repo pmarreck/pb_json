@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Convert between JSON and PB JSON locally. Edit either document, check the round trip and inspect the exact UTF-8 bytes.">
+<title>PB JSON · Interactive round trip</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23102e31'/%3E%3Cpath d='M19 25V9h-3v16h-3v-7a6 6 0 010-12h12v3h-3v16Z' fill='%23dcff89'/%3E%3C/svg%3E">
+<script type="application/json" id="frontmatter">@@META@@</script>
+<style>@@STYLE@@</style>
+</head>
+<body id="top">
+<header>
+  <a class="brand" href="#top"><span aria-hidden="true">¶</span> PB JSON</a>
+  <nav aria-label="Contents"><a href="#demo">Try it</a><a href="#guide">How it works</a><a href="#cli">CLI</a></nav>
+</header>
+<main>
+  <h1>Make escapes <em>readable.</em></h1>
+  <p class="lead">@@LEAD@@</p>
+  <section id="demo" aria-label="Round trip">
+    <div class="toolbar" hidden>
+      <p id="hint">Edit either document to convert it.</p>
+      <div class="buttons">
+        <button id="sample">Load larger example</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+    <div class="panes">
+      <section>
+        <div class="bar">
+          <h2 id="plain-label">Ordinary JSON</h2><span class="size"></span>
+          <button hidden aria-label="Copy ordinary JSON">Copy</button>
+        </div>
+        <pre id="plain"><code>@@ORDINARY@@</code></pre>
+      </section>
+      <section>
+        <div class="bar">
+          <h2 id="wire-label">PB JSON</h2><span class="size"></span>
+          <button hidden aria-label="Copy PB JSON">Copy</button>
+        </div>
+        <pre id="wire"><code>@@PB@@</code></pre>
+      </section>
+    </div>
+    <div class="feedback">
+      <output id="status">Static example. Live editing requires JavaScript, WebAssembly and Web Workers.</output>
+      <button id="inspect" aria-expanded="false" aria-controls="bytes" hidden>UTF-8 bytes</button>
+    </div>
+    <div id="bytes" hidden>
+      <p>Hexadecimal bytes in editor order. The U+F000 marker uses EF 80 80. Line endings are LF.</p>
+      <div class="panes">
+        <section><h3>Ordinary JSON</h3><pre></pre></section>
+        <section><h3>PB JSON</h3><pre></pre></section>
+      </div>
+    </div>
+  </section>
+  <section id="guide">
+    <h2>What changed?</h2>
+    <dl>
+      <div><dt>Backslash</dt><dd><code>\\</code> <span>→</span> ⧷</dd></div>
+      <div><dt>Quote</dt><dd><code>\"</code> <span>→</span> ˮ</dd></div>
+      <div><dt>Newline</dt><dd><code>\n</code> <span>→</span> ¶</dd></div>
+      <div><dt>Tab</dt><dd><code>\t</code> <span>→</span> ⇥</dd></div>
+    </dl>
+    <p>Only string values change, including strings inside arrays. Keys, number spellings,
+      whitespace and member order stay intact. A changed string can come back with different
+      JSON escapes. For instance, <code>"\u000a"</code> may return as <code>"\n"</code>.</p>
+    <p>To keep a literal ¶, the encoder inserts the marker U+F000 before it.
+      Some fonts hide the marker. In PB JSON, <code>"\uf000¶"</code> means one
+      paragraph sign and <code>"\uf000\uf000"</code> means one literal marker.
+      Valid PrintableBinary v1 tags pass through both directions. Use
+      <code>encode --literal-tags</code> in the CLI for tag-shaped ordinary text.</p>
+    <p>The browser runs the Zig library locally in WebAssembly. Use one JSON document
+      up to 16 KiB per edit. Reset cancels work and restores the opening example.
+      The page sends nothing over the network and saves no input.</p>
+  </section>
+  <section id="cli">
+    <h2>Run from the command line</h2>
+    <p>With Nix flakes enabled, run these commands from the project root.
+      Validation succeeds silently. Extraction prints <code>00 ff</code> through <code>od</code>.</p>
+    <pre><code>@@COMMANDS@@</code></pre>
+  </section>
+</main>
+<footer>
+  <details><summary>Third-party notices</summary><pre>@@NOTICE@@</pre></details>
+  <p>PB JSON · @@REVISION@@</p>
+</footer>
+<template id="fixture">@@FIXTURE@@</template>
+<script type="text/plain" id="wasm">@@WASM@@</script>
+<script type="text/plain" id="worker">@@WORKER@@</script>
+<script id="controls">
+@@CONTROLS@@
+</script>
+<script>@@APP@@
+</script>
+</body>
+</html>

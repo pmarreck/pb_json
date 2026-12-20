@@ -119,6 +119,11 @@
         in {
           inherit native values library wasmCore ffiTest;
           default = cli;
+          readme = pkgs.runCommand "pb-json-readme" {} ''
+            mkdir -p "$out"
+            ${pkgs.nodejs_24}/bin/node ${./web}/generate.mjs ${./README.md} \
+              ${self.packages.${system}.wasm} ${./examples}/config.json "${revision}" "$out/README.html"
+          '';
           luajit = pkgs.luajit;
           growth = pkgs.writeShellScriptBin "pb-json-growth" ''
             export LUA_PATH="${library}/lua/?.lua"
@@ -143,6 +148,8 @@
           ${p.growth}/bin/pb-json-growth
           bash ${./tests/cli} ${p.default}/bin/pb-json ${./examples} ${platform.${system}}
           diff -ru ${./wat} ${p.wat}
+          ${pkgs.nodejs_24}/bin/node ${./tests/readme.mjs} ${p.readme}/README.html \
+            ${p.default}/bin/pb-json ${p.wasm} ${./examples}
           ${pkgs.nodejs_24}/bin/node ${./tests/wasm.mjs} ${p.wasm}/pb-json.wasm ${./examples} \
             ${p.default}/bin/pb-json ${p.wasm}/pb-json-wasi.wasm ${p.values}/character_map.txt
           mkdir wasi-test

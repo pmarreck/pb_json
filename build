@@ -11,7 +11,7 @@ esac
 case "$#" in
     0) ;;
     1) case "$1" in
-        --wat|--wasm)
+        --wat|--wasm|--readme)
             kind=${1#--}
             mkdir -p .nix-out
             exec nix build ".#$kind" --out-link ".nix-out/$kind" --print-out-paths ;;
@@ -20,9 +20,9 @@ case "$#" in
                 nix build --no-link ".#packages.$system.default"
             done ;;
         --all-impls|--all-implementations) ;;
-        *) echo "Usage: ./build [--all|--wat|--wasm]" >&2; exit 2 ;;
+        *) echo "Usage: ./build [--all|--wat|--wasm|--readme]" >&2; exit 2 ;;
     esac ;;
-    *) echo "Usage: ./build [--all|--wat|--wasm]" >&2; exit 2 ;;
+    *) echo "Usage: ./build [--all|--wat|--wasm|--readme]" >&2; exit 2 ;;
 esac
 mkdir -p .nix-out "bin/$pf"
 out=".nix-out/$pf"
