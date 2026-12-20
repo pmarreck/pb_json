@@ -119,10 +119,13 @@
         in {
           inherit native values library wasmCore ffiTest;
           default = cli;
+          frontend = import ./web/elm { inherit pkgs; };
+          frontendTests = import ./web/elm/checks.nix { inherit pkgs; };
           readme = pkgs.runCommand "pb-json-readme" {} ''
             mkdir -p "$out"
             ${pkgs.nodejs_24}/bin/node ${./web}/generate.mjs ${./README.md} \
-              ${self.packages.${system}.wasm} ${./examples}/config.json "${revision}" "$out/README.html"
+              ${self.packages.${system}.wasm} ${./examples} "${revision}" "$out/README.html" \
+              ${self.packages.${system}.frontend}
           '';
           luajit = pkgs.luajit;
           growth = pkgs.writeShellScriptBin "pb-json-growth" ''
@@ -138,7 +141,10 @@
           exec ${pkgs.wasmtime}/bin/wasmtime run -C cache=n --dir . --dir ${./examples} ${p.wasm}/pb-json-wasi.wasm "$@"
         '';
       in {
+        frontend = p.frontend;
+        frontendTests = p.frontendTests;
         suite = pkgs.runCommand "pb-json-check" {} ''
+          test -e ${p.frontendTests}
           ${p.native}/bin/test-consumer
           ${p.ffiTest}/bin/test-ffi
           export LUA_PATH="${p.values}/lua/?.lua"
@@ -150,6 +156,17 @@
           diff -ru ${./wat} ${p.wat}
           ${pkgs.nodejs_24}/bin/node ${./tests/readme.mjs} ${p.readme}/README.html \
             ${p.default}/bin/pb-json ${p.wasm} ${./examples} ${./README.md}
+          ${pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+            # Chromium's Linux sandbox cannot nest inside the Nix build sandbox.
+            # Only the self-contained local page is exercised here.
+            (
+              mkdir -p .nix-out
+              ln -s ${p.readme} .nix-out/readme
+              export HOME="$TMPDIR" PATH="${pkgs.chromium}/bin:$PATH"
+              export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
+              ${pkgs.nodejs_24}/bin/node ${./tests/browser.mjs}
+            )
+          ''}
           ${pkgs.nodejs_24}/bin/node ${./tests/wasm.mjs} ${p.wasm}/pb-json.wasm ${./examples} \
             ${p.default}/bin/pb-json ${p.wasm}/pb-json-wasi.wasm ${p.values}/character_map.txt
           mkdir wasi-test

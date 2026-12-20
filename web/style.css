@@ -7,7 +7,7 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body {
-  margin: auto; padding: 0 5vw; max-width: 1290px;
+  margin: auto; padding: 0 5vw; max-width: 1560px;
   background: #f8f8f1; color: var(--ink); font: 17px/1.55 system-ui,sans-serif;
 }
 header, nav, .brand, .bar, .feedback, .toolbar, .buttons {
@@ -25,15 +25,15 @@ nav a:hover { text-decoration: underline; text-underline-offset: 4px }
 }
 h1 { font-size: clamp(40px,6vw,80px); line-height: 1.08; letter-spacing: -.065em; margin: 32px 0 14px }
 em { color: var(--accent); font: italic 1.07em/1 Georgia,serif; letter-spacing: -.055em }
-.lead { max-width: 810px; margin: 0 0 25px; font-size: clamp(16px,1.5vw,19px) }
+.lead { max-width: 75ch; margin: 0 0 25px; font-size: clamp(16px,1.5vw,19px) }
 h2 { font-size: 30px; line-height: 1.2; letter-spacing: -.04em; margin: 0 }
-#demo {
+.roundtrip {
   border-radius: 18px; overflow: hidden; background: var(--ink); color: #f7fcf9;
   box-shadow: 0 10px 24px #14363012; --edge: #365455; --pad: clamp(14px,2vw,26px);
 }
 .toolbar, .feedback { padding: 12px var(--pad); background: #183b3d; font-size: 15px }
 .toolbar p { margin: 0; font-weight: 600 }
-button, summary { cursor: pointer }
+a, button, summary, summary::marker, input[type=file], input::file-selector-button { cursor: pointer }
 button {
   font: 600 14px/1.2 system-ui,sans-serif; color: inherit;
   background: transparent; border-radius: 8px; border: 1px solid #648486;
@@ -116,8 +116,74 @@ footer pre { margin-top: 16px }
   .size { font-size: 13px; margin-left: 4px }
   #delta { order: 3 }
 }
+/* Keep the opening example visible when a fallback font wraps paths or
+   Unicode escapes onto additional lines. */
+@media (max-width: 389px) {
+  .roundtrip textarea { height: 13em }
+}
 @media (max-width: 355px) {
   nav { font-size: 12px; gap: 8px }
-  textarea { height: 14em }
+  .roundtrip textarea { height: 16em }
   .buttons button { font-size: 12px; padding-inline: 6px }
+}
+
+.workspace + .fallback, body:not(:has(.workspace)) .run-link { display: none }
+.unavailable { display: block; color: #922b1f; margin-bottom: 12px }
+#demo, #guide, #command, #cli { scroll-margin-top: 16px }
+.workspace, .reference { display: grid; gap: 26px; grid-template-columns: minmax(0,1fr) }
+.workspace > *, .reference > *, .io > * { min-width: 0 }
+#command { padding: clamp(14px,2vw,26px); background: #e7eee6; border-radius: 18px }
+#command p { max-width: 76ch; margin: 10px 0 16px }
+#command .files { margin-bottom: 0; font-size: 15px; overflow-wrap: anywhere }
+#command label, .io > div > span { display: block; font-size: 14px; font-weight: bold; margin-bottom: 6px }
+#command .buttons { justify-content: start; gap: 8px; flex-wrap: wrap; margin: 12px 0 18px }
+#command button:enabled:hover { color: white }
+.invocation { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.invocation input { flex: 1; min-width: 100px; font: 16px var(--mono); padding: 10px; border: 1px solid #5e7d79; border-radius: 6px }
+#run { background: var(--ink); color: white; padding-inline: 24px; min-height: 44px }
+#run:enabled:hover { background: var(--accent) }
+.io { display: grid; gap: 18px; grid-template-columns: 1fr 1fr }
+#stdin, #result { background: var(--ink); color: white; border-radius: 10px; padding: 14px; line-height: 1.5;
+  font: 16px/1.5 var(--mono); min-height: 12em; overflow-wrap: anywhere }
+#stdin { margin-bottom: 12px }
+#result { max-height: 25em; overflow: auto }
+#result pre:not(:empty) { margin-top: 10px }
+#stderr { color: #ffb6ab }
+#upload { max-width: 100%; font-size: 14px }
+#upload::file-selector-button { background: white; color: var(--ink); padding: 8px; border: 1px solid #648486; border-radius: 6px }
+#upload:hover::file-selector-button { background: var(--lime) }
+summary { width: 100%; border-radius: 8px; padding: 14px; font-size: 15px; font-weight: bold }
+summary:hover, details[open] summary { color: var(--accent); background: #e7eee6 }
+details[open] summary { box-shadow: inset 4px 0 var(--accent) }
+details pre { max-width: 96ch; max-height: 24rem; overflow: auto; padding: 10px }
+a:hover { text-decoration: underline; text-underline-offset: 4px }
+@media (min-width: 1150px) {
+  .reference { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) }
+}
+@media (min-width: 1900px) {
+  body { max-width: 3400px; padding: 0 4vw; font-size: 19px }
+  .workspace, .reference { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 32px }
+  .roundtrip { align-self: start }
+  .roundtrip textarea { height: 23em; font-size: clamp(17px,.75vw,21px) }
+  .bar, .toolbar, .feedback { padding-block: 18px }
+  #guide { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; align-content: start }
+  #guide h2, #guide dl { grid-column: 1 / -1 }
+  #guide p { margin: 10px 0 }
+  #cli pre { font-size: 17px }
+}
+@media (max-width: 800px) {
+  .io { grid-template-columns: 1fr }
+  #result { min-height: 7em }
+  #guide, #cli { margin: 24px 0 0 }
+  footer { margin-top: 28px }
+}
+@media (max-width: 540px) {
+  nav { width: 100%; justify-content: space-between; gap: 6px }
+  nav a { padding: 6px 0 }
+  #command h2 { font-size: 24px }
+  .invocation { gap: 6px }
+  .invocation code { font-size: 14px }
+  #run { padding-inline: 10px }
+  #command .buttons { gap: 6px }
+  #command button { min-height: 42px }
 }

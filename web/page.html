@@ -25,49 +25,34 @@
 <body id="top">
 <header>
   <a class="brand" href="#top"><span aria-hidden="true">¶</span> PB JSON</a>
-  <nav aria-label="Contents"><a href="#demo">Try it</a><a href="#guide">How it works</a><a href="#cli">CLI</a></nav>
+  <nav aria-label="Contents"><a href="#demo">Try it</a><a class="run-link" href="#command">Run CLI</a><a href="#guide">How it works</a><a href="#cli">Local CLI</a></nav>
 </header>
 <main>
   <h1>Make escapes <em>readable.</em></h1>
   <p class="lead">@@LEAD@@</p>
-  <section id="demo" aria-label="Round trip">
-    <div class="toolbar" hidden>
-      <p id="hint">Edit either document to convert it.</p>
-      <div class="buttons">
-        <button id="all-controls">All 32 controls</button>
-        <button id="sample">Paths &amp; tags</button>
-        <button id="reset">Reset</button>
-      </div>
-    </div>
+  <div id="demo">
+    <div id="mount"></div>
+    <section class="roundtrip fallback" aria-label="Example round trip">
     <div class="panes">
       <section>
         <div class="bar">
-          <h2 id="plain-label">Ordinary JSON</h2><span class="size">@@FIRST@@ bytes</span>
-          <button hidden aria-label="Copy ordinary JSON">Copy</button>
+          <h2>Ordinary JSON</h2><span class="size">@@FIRST@@ bytes</span>
         </div>
-        <pre id="plain"><code>@@ORDINARY@@</code></pre>
+        <pre id="plain-example"><code>@@ORDINARY@@</code></pre>
       </section>
       <section>
         <div class="bar">
-          <h2 id="wire-label">PB JSON</h2><span class="size">@@SECOND@@ bytes</span>
-          <button hidden aria-label="Copy PB JSON">Copy</button>
+          <h2>PB JSON</h2><span class="size">@@SECOND@@ bytes</span>
         </div>
-        <pre id="wire"><code>@@PB@@</code></pre>
+        <pre id="wire-example"><code>@@PB@@</code></pre>
       </section>
     </div>
     <div class="feedback">
-      <output id="status">Static example. Live editing requires JavaScript, WebAssembly and Web Workers.</output>
-      <span id="delta"></span>
-      <button id="inspect" aria-expanded="false" aria-controls="bytes" hidden>UTF-8 bytes</button>
+      <p>Static example. Live editing requires JavaScript, WebAssembly and Web Workers.</p>
     </div>
-    <div id="bytes" hidden>
-      <p>Hexadecimal bytes in editor order. The U+F000 marker uses EF 80 80. Line endings are LF.</p>
-      <div class="panes">
-        <section><h3>Ordinary JSON</h3><pre></pre></section>
-        <section><h3>PB JSON</h3><pre></pre></section>
-      </div>
-    </div>
-  </section>
+    </section>
+  </div>
+  <div class="reference">
   <section id="guide">
     <h2>What changed?</h2>
     <dl>
@@ -87,8 +72,8 @@
       paragraph sign and <code>"\uf000\uf000"</code> means one literal marker.
       Valid PrintableBinary v1 tags pass through both directions. Use
       <code>encode --literal-tags</code> in the CLI for tag-shaped ordinary text.</p>
-    <p>The browser runs the Zig library locally in WebAssembly. Use one JSON document
-      up to 16 KiB per edit. Reset cancels work and restores the opening example.
+    <p>The browser runs the Zig codec and WASI command locally. Use one JSON document
+      up to 16 KiB per editor. Reset cancels the conversion and restores the example.
       The page sends nothing over the network and saves no input.</p>
   </section>
   <section id="cli">
@@ -97,17 +82,21 @@
       Validation succeeds silently. Extraction prints <code>00 ff</code> through <code>od</code>.</p>
     <pre><code>@@COMMANDS@@</code></pre>
   </section>
+  </div>
 </main>
 <footer>
-  <details><summary>Third-party notices</summary><pre>@@NOTICE@@</pre></details>
+  <details><summary>Licenses and third-party notices</summary><pre>@@NOTICE@@</pre></details>
   <p><a href="https://github.com/pmarreck/pb_json">PB JSON on GitHub</a> · @@REVISION@@</p>
 </footer>
 <template id="fixture">@@FIXTURE@@</template>
+<template id="pb-sample">@@WIRE_FIXTURE@@</template>
+<script type="text/plain" id="wasi">@@WASI@@</script>
 <script type="text/plain" id="wasm">@@WASM@@</script>
 <script type="text/plain" id="worker">@@WORKER@@</script>
 <script id="controls">
 @@CONTROLS@@
 </script>
+<script id="elm">@@ELM@@</script>
 <script>@@APP@@
 </script>
 </body>

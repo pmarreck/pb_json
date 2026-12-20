@@ -1,6 +1,6 @@
 // One worker per edit. The browser sends a compiled, import-free wasm32 module.
 // Never parse the document in JS, which would round large numeric tokens.
-self.onmessage = ({data: {module, text, decode}}) => {
+function convert({module, text, decode}) {
   const api = new WebAssembly.Instance(module, {}).exports;
   api._initialize();
   const utf8 = new TextEncoder();
@@ -27,8 +27,24 @@ self.onmessage = ({data: {module, text, decode}}) => {
   }
 
   const encoded = process(decode ? 1 : 0, text);
-  if (encoded.error) return self.postMessage(encoded);
+  if (encoded.error) return {tag:"invalid", ...encoded};
   const roundTrip = process(decode ? 0 : 1, encoded.value);
-  self.postMessage({value: encoded.value, exact: roundTrip.value === text,
-                    reverseError: roundTrip.error});
+  if (roundTrip.error) return {tag:"failed", error:"Reverse conversion failed · " + roundTrip.error};
+  return {tag:"converted", value:encoded.value, exact:roundTrip.value === text};
+}
+
+self.onmessage = ({data}) => {
+  try {
+    if (data.tag === "command") {
+      const files = new Map([["config.json", data.sample], ["config.pb.json", data.wire]]);
+      for (const suffix of ["json", "jsonl", "ndjson"]) files.set("input." + suffix, data.text);
+      self.postMessage({tag:"finished", ...runCommand(data.module, data.args, data.text, files)});
+    } else if (data.tag === "convert") {
+      self.postMessage(convert(data));
+    } else {
+      throw Error("Unknown operation");
+    }
+  } catch (err) {
+    self.postMessage({tag:"failed", error:err.message || "WebAssembly failed"});
+  }
 };
