@@ -2,10 +2,10 @@
 // The VM uses the same realm for the WebAssembly.Module and its consumer.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {execFileSync} from "node:child_process";
+import {execFileSync, spawnSync} from "node:child_process";
 import {runInNewContext} from "node:vm";
 
-const [, , html, cli, wasm, examples] = process.argv;
+const [, , html, cli, wasm, examples, markdown] = process.argv;
 const page = readFileSync(html, "utf8");
 const read = id => {
   const matches = Array.from(page.matchAll(new RegExp('id="' + id + '">([\\s\\S]*?)</(?:script|pre|template)>', "g")));
@@ -30,10 +30,10 @@ runInNewContext(read("worker"), {self, WebAssembly, TextDecoder, TextEncoder});
 function convert(text, decode = false) {
   let result;
   self.postMessage = data => { result = data; };
-  self.onmessage({data: {module, text, decode}});
+  self.onmessage({data: {tag:"convert", module, text, decode}});
   return result;
 }
-const source = read("plain"), wire = read("wire");
+const source = read("plain-example"), wire = read("wire-example");
 assert.deepEqual(Array.from(page.matchAll(/class="size">(\d+) bytes/g), m => Number(m[1])),
                  [Buffer.byteLength(source), Buffer.byteLength(wire)]);
 assert(source.includes("\\\\\\\\") && source.includes("\\u0000"));
@@ -42,6 +42,12 @@ const controls = JSON.stringify(Array.from({length: 32}, (_, i) => String.fromCh
 const compact = convert(controls).value;
 assert(Buffer.byteLength(compact) < Buffer.byteLength(controls));
 assert.deepEqual(JSON.parse(convert(compact, true).value), JSON.parse(controls));
+// Keep the two size comparisons on GitHub in sync with actual UTF-8 output.
+const claims = readFileSync(markdown, "utf8").matchAll(/from (\d+) to (\d+) bytes/g);
+assert.deepEqual(Array.from(claims, m => [+m[1], +m[2]]), [
+  [Buffer.byteLength(source), Buffer.byteLength(wire)],
+  [Buffer.byteLength(controls), Buffer.byteLength(compact)]
+]);
 for (const [input, output, decode] of [[source, wire, false], [wire, source, true]]) {
   assert.equal(execFileSync(cli, [decode ? "decode" : "encode"], {input, encoding: "utf8"}), output);
   const actual = convert(input, decode);
@@ -76,9 +82,6 @@ function tick() {
   callback();
 }
 runInNewContext(read("controls"), context);
-assert.equal(context.sizeDifference(131, 140), "PB +9 bytes (6.9% larger)");
-assert.equal(context.sizeDifference(10, 9), "PB −1 byte (10.0% smaller)");
-assert.equal(context.sizeDifference(37, 37), "Same UTF-8 size");
 const task = context.singleJob("", data => messages.push(data), error => messages.push(error));
 task.start("typing", 120);
 task.start("first", 0);
@@ -97,3 +100,51 @@ assert.equal(workers[2].stopped, true);
 workers[2].onmessage({data: "late"});
 assert.deepEqual(messages, ["restored", "Time limit reached"]);
 console.log("Interactive README, worker cancellation and CLI parity passed");
+
+// Load the optimized entry point, not an unoptimized test bundle.
+const bundle = {};
+runInNewContext(read("elm"), bundle);
+assert.deepEqual(Object.keys(bundle.Elm), ["Main"]);
+assert.equal(typeof bundle.Elm.Main.init, "function");
+assert(page.includes("Elm package elm/core/"));
+const commandBytes = Buffer.from(read("wasi"), "base64");
+assert.deepEqual(commandBytes, readFileSync(wasm + "/pb-json-wasi.wasm"));
+const command = new WebAssembly.Module(commandBytes);
+function execute(args, text = "") {
+  let response;
+  self.postMessage = data => { response = data; };
+  self.onmessage({data:{tag:"command", args, text, module:command, sample:read("fixture"), wire:read("pb-sample")}});
+  assert.equal(response.tag, "finished", response.error);
+  return response;
+}
+
+for (const [args, input] of [
+  [["encode"], '{"new key":["雪\\t¶","a\\\\b"]}'],
+  [["validate"], '{"雪":"hey\\n"}'],
+  [["inspect"], wire],
+  [["decode"], wire],
+  [["encode","--literal-tags"], '"\\uf000ρΒ1_·Ż"'],
+  [["encode","--lines"], '"a\\t"\n123\n'],
+  [["extract","--pointer","/b"], '{"b":"\\uf000ρΒ1_·Ż"}'],
+  [["encode","--document","--lines"], "true"],
+  [["unknown"], "null"]
+]) {
+  const native = spawnSync(cli, args, {input});
+  const result = execute(args, input);
+  assert.equal(result.status, native.status, args.join(" "));
+  assert.equal(result.stdout, result.binary
+    ? Array.from(native.stdout, b => b.toString(16).padStart(2, "0")).join(" ")
+    : native.stdout.toString());
+  assert.equal(Boolean(result.stderr), Boolean(native.stderr.length));
+}
+assert.equal(execute(["encode","config.json"]).stdout, read("pb-sample"));
+assert.equal(execute(["extract","--pointer","/binary","config.pb.json"]).stdout, "00 ff");
+assert.equal(execute(["encode","input.jsonl"], '"\\n"\n1\n').stdout, '"¶"\n1\n');
+assert.equal(execute(["decode","input.ndjson"], '"¶"\n').stdout, '"\\n"\n');
+assert.equal(execute(["encode","../private"]).status, 1);
+assert.match(execute(["--help"]).stdout, /Usage: pb-json/);
+assert.match(execute(["--about"]).stdout, /wasi-wasm32/);
+const invalidLine = execute(["validate","--lines"], '"雪"\r\n{"s":"ok\\n"}\n');
+assert.match(invalidLine.stderr, /record 2.*stream byte 15/);
+assert.equal(invalidLine.status, 1);
+console.log("Browser WASI arguments, files, binary output and native parity passed");

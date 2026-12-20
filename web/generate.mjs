@@ -1,6 +1,6 @@
 import {readFileSync, writeFileSync} from "node:fs";
 
-const [, , markdown, wasm, fixture, revision, target] = process.argv;
+const [, , markdown, wasm, examples, revision, target, elm] = process.argv;
 const read = path => readFileSync(path, "utf8");
 const local = name => read(new URL(name, import.meta.url));
 const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -20,14 +20,18 @@ const guide = escape(glyphs)
 
 const parts = {
   META: json({schema: 1, kind: "guide", title: "PB JSON", language: "en", revision,
-              sources: ["README.md", "examples/config.json", "wat/pb-json.wat"]}),
+              sources: ["README.md", "examples/config.json", "examples/config.pb.json",
+                        "wat/pb-json.wat", "wat/pb-json-wasi.wat", "web/elm/src/Main.elm"]}),
   LEAD: escape(lead), ORDINARY: escape(ordinary), PB: escape(pb),
   FIRST: Buffer.byteLength(ordinary), SECOND: Buffer.byteLength(pb), GUIDE: guide,
   COMMANDS: escape(commands), REVISION: escape(revision),
-  NOTICE: escape(read(wasm + "/NOTICE.txt")),
-  FIXTURE: escape(read(fixture)),
+  NOTICE: escape(read(wasm + "/NOTICE.txt") + "\n" + read(elm + "/NOTICE.txt")),
+  FIXTURE: escape(read(examples + "/config.json")),
+  WIRE_FIXTURE: escape(read(examples + "/config.pb.json")),
+  ELM: read(elm + "/elm.min.js").replace(/<\/script/gi, "<\\/script"),
   WASM: readFileSync(wasm + "/pb-json.wasm").toString("base64"),
-  STYLE: local("style.css"), WORKER: local("codec.js"),
+  WASI: readFileSync(wasm + "/pb-json-wasi.wasm").toString("base64"),
+  STYLE: local("style.css"), WORKER: local("wasi.js") + "\n" + local("codec.js"),
   CONTROLS: local("controls.js"), APP: local("demo.js")
 };
 const page = local("page.html").replace(/@@(\w+)@@/g, (_, key) => {

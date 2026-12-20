@@ -25,10 +25,24 @@ The literal ¶ gets a U+F000 prefix that some fonts hide.
 }
 ```
 
+**[Edit both documents and compare their UTF-8 sizes](https://pmarreck.github.io/pb_json/README.html)**
+
+The nested example grows from 131 to 140 bytes. Select **All 32 controls**
+to see a document shrink from 269 to 167 bytes. Both totals include JSON
+syntax and whitespace, with no trailing newline.
+
 **Try it offline.** Run `./build --readme` with Nix and open
-`.nix-out/readme/README.html` in a browser. Edit either document to
-convert it, check the round trip and inspect UTF-8 bytes. The single file
-includes the [demo code](web/) and the WebAssembly library.
+`.nix-out/readme/README.html` in a browser. The single file includes the
+[Elm interface](web/elm/), the WebAssembly library and the WASI command.
+Edit either document to convert it, check the round trip and inspect UTF-8
+bytes. In **Run pb-json**, enter `extract --pointer /binary config.pb.json`
+to see `00 ff`, or try `validate --lines` with your own input.
+
+The command accepts quoted arguments and runs in a disposable browser
+workspace. Standard input is also available as `input.json`, `input.jsonl`
+or `input.ndjson`. You can paste text or load a UTF-8 file up to 16 KiB.
+The browser limits output to 256 KiB and stops a worker after five seconds.
+Use the local CLI for larger inputs, pipelines or arbitrary file paths.
 
 [PrintableBinary](https://github.com/pmarreck/printable_binary) chooses
 glyphs that suggest the original character, fit one cell in common
@@ -159,7 +173,9 @@ contiguous preorder layout against the adapter and run the entire suite.
 
 `./test` builds and reruns the sandbox checks, including the Zig consumer,
 both Lua APIs, the packaged command and a pipe that stays open until a
-record comes back. After fetching inputs, use `./test --offline`.
+record comes back. It also checks optimized Elm, formatting, unit tests,
+elm-review and Wasm behavior. Linux runs the packaged page in headless
+Chromium. After fetching inputs, use `./test --offline`.
 `./big_o` runs the bounded traversal checks separately. These count token
 visits and Lua search distances for growing arrays, escaped quotes and
 nested objects. They do not measure work inside the native parser.
