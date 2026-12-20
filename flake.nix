@@ -149,7 +149,7 @@
           bash ${./tests/cli} ${p.default}/bin/pb-json ${./examples} ${platform.${system}}
           diff -ru ${./wat} ${p.wat}
           ${pkgs.nodejs_24}/bin/node ${./tests/readme.mjs} ${p.readme}/README.html \
-            ${p.default}/bin/pb-json ${p.wasm} ${./examples}
+            ${p.default}/bin/pb-json ${p.wasm} ${./examples} ${./README.md}
           ${pkgs.nodejs_24}/bin/node ${./tests/wasm.mjs} ${p.wasm}/pb-json.wasm ${./examples} \
             ${p.default}/bin/pb-json ${p.wasm}/pb-json-wasi.wasm ${p.values}/character_map.txt
           mkdir wasi-test

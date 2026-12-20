@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {runInNewContext} from "node:vm";
 
-const [, , html, cli, wasm, examples] = process.argv;
+const [, , html, cli, wasm, examples, markdown] = process.argv;
 const page = readFileSync(html, "utf8");
 const read = id => {
   const matches = Array.from(page.matchAll(new RegExp('id="' + id + '">([\\s\\S]*?)</(?:script|pre|template)>', "g")));
@@ -42,6 +42,12 @@ const controls = JSON.stringify(Array.from({length: 32}, (_, i) => String.fromCh
 const compact = convert(controls).value;
 assert(Buffer.byteLength(compact) < Buffer.byteLength(controls));
 assert.deepEqual(JSON.parse(convert(compact, true).value), JSON.parse(controls));
+// Keep the two size comparisons on GitHub in sync with actual UTF-8 output.
+const claims = readFileSync(markdown, "utf8").matchAll(/from (\d+) to (\d+) bytes/g);
+assert.deepEqual(Array.from(claims, m => [+m[1], +m[2]]), [
+  [Buffer.byteLength(source), Buffer.byteLength(wire)],
+  [Buffer.byteLength(controls), Buffer.byteLength(compact)]
+]);
 for (const [input, output, decode] of [[source, wire, false], [wire, source, true]]) {
   assert.equal(execFileSync(cli, [decode ? "decode" : "encode"], {input, encoding: "utf8"}), output);
   const actual = convert(input, decode);

@@ -25,6 +25,12 @@ The literal ¶ gets a U+F000 prefix that some fonts hide.
 }
 ```
 
+**[Edit both documents and compare their UTF-8 sizes](https://pmarreck.github.io/pb_json/README.html)**
+
+The nested example grows from 131 to 140 bytes. Select **All 32 controls**
+to see a document shrink from 269 to 167 bytes. Both totals include JSON
+syntax and whitespace, with no trailing newline.
+
 **Try it offline.** Run `./build --readme` with Nix and open
 `.nix-out/readme/README.html` in a browser. Edit either document to
 convert it, check the round trip and inspect UTF-8 bytes. The single file
