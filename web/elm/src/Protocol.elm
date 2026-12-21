@@ -8,7 +8,7 @@ type alias Conversion =
 
 
 type alias Execution =
-    { status : Int, stdout : String, stderr : String, binary : Bool }
+    { status : Int, stdout : String, stderr : String, binary : Bool, file : Maybe String }
 
 
 type alias Diagnostic =
@@ -56,11 +56,12 @@ replyDecoder =
                             |> D.map Invalid
 
                     "finished" ->
-                        D.map4 Execution
+                        D.map5 Execution
                             (D.field "status" (atLeast 0))
                             (D.field "stdout" D.string)
                             (D.field "stderr" D.string)
                             (D.field "binary" D.bool)
+                            (D.field "file" (D.nullable D.string))
                             |> D.map Finished
 
                     "loaded" ->

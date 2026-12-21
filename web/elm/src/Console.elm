@@ -2,7 +2,7 @@ module Console exposing (Action(..), Model, State, accept, active, init, update,
 
 import Arguments
 import Document
-import Html exposing (Html, button, code, div, h2, input, label, p, pre, section, span, text, textarea)
+import Html exposing (Html, button, code, details, div, h2, input, label, p, pre, section, span, summary, text, textarea)
 import Html.Attributes exposing (attribute, class, disabled, for, id, maxlength, spellcheck, type_, value)
 import Html.Events exposing (on, onClick, onInput, onSubmit)
 import Json.Decode as Decode
@@ -20,7 +20,11 @@ type State
 
 
 type alias Model =
-    { args : String, stdin : String, state : State }
+    { args : String
+    , stdin : String
+    , state : State
+    , previous : Maybe { args : String, stdin : String }
+    }
 
 
 type Action
@@ -29,13 +33,25 @@ type Action
     | Pick
     | Run
     | Example String
+    | ExtractBytes
+    | Restore
     | Stop
     | Reset
 
 
+extractArgs : String
+extractArgs =
+    "extract --pointer /binary"
+
+
+extractInput : String
+extractInput =
+    "{\n  \"binary\": \"\\uf000ρΒ1_·Ż\"\n}"
+
+
 init : String -> Model
 init source =
-    { args = "inspect", stdin = source, state = Idle }
+    { args = "inspect", stdin = source, state = Idle, previous = Nothing }
 
 
 active : Model -> Maybe Int
@@ -101,6 +117,30 @@ update job initial action model =
         Example args ->
             update job initial Run { model | args = args }
 
+        ExtractBytes ->
+            case model.previous of
+                Nothing ->
+                    update job
+                        initial
+                        Run
+                        { model
+                            | args = extractArgs
+                            , stdin = extractInput
+                            , previous = Just { args = model.args, stdin = model.stdin }
+                        }
+
+                Just _ ->
+                    -- Repeating the example runs the user's edits.
+                    update job initial Run { model | args = extractArgs }
+
+        Restore ->
+            case model.previous of
+                Just prior ->
+                    edit { model | args = prior.args, stdin = prior.stdin, previous = Nothing, state = Idle }
+
+                Nothing ->
+                    edit { model | state = Idle }
+
         Run ->
             if String.length model.stdin > Document.limit || Document.size model.stdin > Document.limit then
                 edit { model | state = Problem "Input exceeds 16 KiB. Shorten it or use the local CLI." }
@@ -155,6 +195,7 @@ outcome state =
                     )
                     ("Exit "
                         ++ String.fromInt result.status
+                        ++ (result.file |> Maybe.map (\name -> " · " ++ name) |> Maybe.withDefault "")
                         ++ (if result.binary then
                                 " · hex bytes"
 
@@ -167,8 +208,8 @@ outcome state =
                 ]
 
 
-view : Model -> Html Action
-view model =
+view : { a | sample : String, pbSample : String } -> Model -> Html Action
+view samples model =
     let
         busy : Bool
         busy =
@@ -177,6 +218,29 @@ view model =
         example : String -> String -> Html Action
         example name args =
             button [ type_ "button", onClick (Example args) ] [ text name ]
+
+        -- Use the file opened by WASI, even for quoted or relative paths.
+        currentFile : Maybe String
+        currentFile =
+            case model.state of
+                Completed result ->
+                    result.file
+
+                _ ->
+                    Nothing
+
+        bundled : String -> String -> Html Action
+        bundled name content =
+            details
+                (if currentFile == Just name then
+                    [ attribute "open" "" ]
+
+                 else
+                    []
+                )
+                [ summary [] [ code [] [ text name ] ]
+                , pre [] [ text content ]
+                ]
     in
     section [ id "command", attribute "aria-label" "WebAssembly command" ]
         [ h2 [] [ text "Run pb-json" ]
@@ -191,10 +255,30 @@ view model =
             , div [ class "buttons" ]
                 [ example "Help" "--help"
                 , example "Validate" "validate"
-                , example "Extract bytes" "extract --pointer /binary config.pb.json"
+                , button [ type_ "button", id "extract", onClick ExtractBytes ] [ text "Extract bytes" ]
+                , case model.previous of
+                    Just _ ->
+                        button [ type_ "button", id "restore", onClick Restore ] [ text "Restore previous input" ]
+
+                    Nothing ->
+                        text ""
                 , button [ type_ "button", onClick Reset ] [ text "Reset command" ]
                 , button [ type_ "button", id "stop", disabled (not busy), onClick Stop ] [ text "Cancel" ]
                 ]
+            , if model.args == extractArgs && model.stdin == extractInput then
+                p []
+                    [ code [] [ text "/binary" ]
+                    , text " selects the "
+                    , code [] [ text "binary" ]
+                    , text " field in Standard input. Swap "
+                    , code [] [ text "·Ż" ]
+                    , text " for "
+                    , code [] [ text "Ż·" ]
+                    , text " and click Run to reverse the two bytes."
+                    ]
+
+              else
+                text ""
             , div [ class "io" ]
                 [ div []
                     [ label [ for "stdin" ] [ text "Standard input" ]
@@ -208,6 +292,10 @@ view model =
                     ]
                 ]
             ]
-        , p [ class "files" ]
-            [ text "Use input.json, input.jsonl or input.ndjson for this text, or try the bundled config.json and config.pb.json. Files stay in memory. Editing text normalizes line endings to LF. Output is limited to 256 KiB and each worker to five seconds." ]
+        , div [ class "files" ]
+            [ p [] [ text "Omit the filename to read Standard input. Naming a bundled file uses its contents instead." ]
+            , bundled "config.pb.json" samples.pbSample
+            , bundled "config.json" samples.sample
+            , p [] [ text "The names input.json, input.jsonl and input.ndjson refer to Standard input. Files stay in memory. Editing text normalizes line endings to LF. Output is limited to 256 KiB and each worker to five seconds." ]
+            ]
         ]

@@ -2,7 +2,7 @@
   --ink: #102e31;
   --accent: #087060;
   --lime: #dcff89;
-  --mono: "Berkeley Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  --mono: "Berkeley Mono", ui-monospace, monospace;
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -135,6 +135,9 @@ footer pre { margin-top: 16px }
 #command { padding: clamp(14px,2vw,26px); background: #e7eee6; border-radius: 18px }
 #command p { max-width: 76ch; margin: 10px 0 16px }
 #command .files { margin-bottom: 0; font-size: 15px; overflow-wrap: anywhere }
+.files details { margin-block: 6px; background: #f8f8f1; border-radius: 8px }
+.files summary:hover, .files details[open] summary { background: var(--lime); color: var(--ink) }
+.files pre { margin: 0; padding: 14px }
 #command label, .io > div > span { display: block; font-size: 14px; font-weight: bold; margin-bottom: 6px }
 #command .buttons { justify-content: start; gap: 8px; flex-wrap: wrap; margin: 12px 0 18px }
 #command button:enabled:hover { color: white }
@@ -186,4 +189,10 @@ a:hover { text-decoration: underline; text-underline-offset: 4px }
   #run { padding-inline: 10px }
   #command .buttons { gap: 6px }
   #command button { min-height: 42px }
+}
+@media (max-width: 470px) {
+  .invocation { display: grid; grid-template-columns: 1fr auto }
+  .invocation input { grid-area: 2 / 1 / 3 / -1; width: 100%; padding-inline: 7px }
+  #run { grid-area: 1 / 2 }
+  #stdin { height: 9em; min-height: 8em }
 }

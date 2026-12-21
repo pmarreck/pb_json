@@ -35,8 +35,13 @@ syntax and whitespace, with no trailing newline.
 `.nix-out/readme/README.html` in a browser. The single file includes the
 [Elm interface](web/elm/), the WebAssembly library and the WASI command.
 Edit either document to convert it, check the round trip and inspect UTF-8
-bytes. In **Run pb-json**, enter `extract --pointer /binary config.pb.json`
-to see `00 ff`, or try `validate --lines` with your own input.
+bytes. In **Run pb-json**, click **Extract bytes** to load a small document
+into **Standard input** and run `extract --pointer /binary`. The pointer
+selects the `binary` field. Swap the last two characters of its value
+from `·Ż` to `Ż·` and click **Run** to see `00 ff` become `ff 00`.
+**Restore previous input** brings back your earlier arguments and text.
+Expand either bundled filename below the editor to read its contents.
+When a command opens one of those files, its preview opens automatically.
 
 The command accepts quoted arguments and runs in a disposable browser
 workspace. Standard input is also available as `input.json`, `input.jsonl`
