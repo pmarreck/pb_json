@@ -3,7 +3,8 @@
 (() => {
   const element = id => document.getElementById(id);
   const sample = element("fixture").content.textContent;
-  const flags = {sample, fragment:location.hash, plain:element("plain-example").textContent,
+  const pbSample = element("pb-sample").content.textContent;
+  const flags = {sample, pbSample, fragment:location.hash, plain:element("plain-example").textContent,
                  wire:element("wire-example").textContent};
   if (!globalThis.Elm?.Main?.init) return;
   const app = Elm.Main.init({node:element("mount"), flags});
@@ -70,7 +71,7 @@
       slots.set(lane, job);
       const module = await moduleFor(tag === "command" ? "wasi" : "wasm");
       if (job !== slots.get(lane)) return;
-      job.start({module, tag, text, args, decode, sample, wire:element("pb-sample").content.textContent},
+      job.start({module, tag, text, args, decode, sample, wire:pbSample},
                 tag === "command" ? 0 : 100);
     } catch (error) {
       failed(error.message || "Browser operation failed");

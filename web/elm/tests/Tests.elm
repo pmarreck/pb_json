@@ -26,9 +26,33 @@ tests =
             \_ -> Expect.err (Arguments.parse "extract --pointer '")
         , test "reject malformed or missing responses" <|
             \_ ->
-                [ "{}", "{\"tag\":\"converted\",\"value\":1,\"exact\":true}", "{\"tag\":\"failed\",\"error\":null}", "{\"tag\":\"finished\",\"status\":-1,\"stdout\":\"\",\"stderr\":\"\",\"binary\":false}" ]
+                [ "{}"
+                , "{\"tag\":\"converted\",\"value\":1,\"exact\":true}"
+                , "{\"tag\":\"failed\",\"error\":null}"
+                , "{\"tag\":\"finished\",\"status\":-1,\"stdout\":\"\",\"stderr\":\"\",\"binary\":false,\"file\":null}"
+                , "{\"tag\":\"finished\",\"status\":0,\"stdout\":\"\",\"stderr\":\"\",\"binary\":false,\"file\":42}"
+                ]
                     |> List.map (Decode.decodeString Protocol.replyDecoder >> Result.toMaybe)
-                    |> Expect.equal (List.repeat 4 Nothing)
+                    |> Expect.equal (List.repeat 5 Nothing)
+        , test "extract submits the visible example and preserves the previous draft" <|
+            \_ ->
+                let
+                    draft : Console.Model
+                    draft =
+                        Console.init "null" |> Console.update 2 "null" (Console.EditInput "42") |> Tuple.first
+
+                    ( example, request ) =
+                        Console.update 3 "null" Console.ExtractBytes draft
+
+                    submitted : Decode.Decoder ( List String, String )
+                    submitted =
+                        Decode.map2 Tuple.pair
+                            (Decode.field "args" (Decode.list Decode.string))
+                            (Decode.field "text" Decode.string)
+                in
+                Expect.equal
+                    ( Ok ( [ "extract", "--pointer", "/binary" ], example.stdin ), draft )
+                    ( Decode.decodeValue submitted request, Console.update 4 "null" Console.Restore example |> Tuple.first )
         , test "editing cancels any in-flight command" <|
             \_ ->
                 let

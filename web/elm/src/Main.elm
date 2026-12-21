@@ -20,7 +20,7 @@ port receive : (Decode.Value -> msg) -> Sub msg
 
 
 type alias Samples =
-    { plain : String, wire : String, sample : String, fragment : String }
+    { plain : String, wire : String, sample : String, pbSample : String, fragment : String }
 
 
 type alias Workspace =
@@ -49,10 +49,11 @@ init flags =
     let
         samplesDecoder : Decode.Decoder Samples
         samplesDecoder =
-            Decode.map4 Samples
+            Decode.map5 Samples
                 (Decode.field "plain" Decode.string)
                 (Decode.field "wire" Decode.string)
                 (Decode.field "sample" Decode.string)
+                (Decode.field "pbSample" Decode.string)
                 (Decode.field "fragment" Decode.string)
     in
     case Decode.decodeValue samplesDecoder flags of
@@ -183,7 +184,7 @@ view model =
         Live work ->
             div [ class "workspace" ]
                 [ Html.map EditorAction (Editor.view work.editor)
-                , Html.map CommandAction (Console.view work.command)
+                , Html.map CommandAction (Console.view work.samples work.command)
                 ]
 
 

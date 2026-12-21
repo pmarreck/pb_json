@@ -142,6 +142,51 @@ try {
     const submit = async (args, source) => {
       await js("[['args',"+JSON.stringify(args)+"],['stdin',"+JSON.stringify(source)+"]].forEach(([name,value])=>{const el=document.getElementById(name);el.value=value;el.dispatchEvent(new Event('input'))});document.getElementById('run').click()");
     };
+    // Exercise the preset itself. A hardcoded filename can produce the right
+    // initial bytes while ignoring everything typed into the visible box.
+    const previous = await js("[args.value,stdin.value]");
+    await js('document.getElementById("extract").click()');
+    await until('document.querySelector("#stdout")?.textContent==="00 ff"');
+    assert.equal(await js("args.value"),"extract --pointer /binary");
+    assert(await js("args.clientWidth===args.scrollWidth && stdin.clientHeight===stdin.scrollHeight"));
+    assert.deepEqual(JSON.parse(await js("stdin.value")),{binary:"\uf000ρΒ1_·Ż"});
+    await js('args.scrollIntoView({block:"start"});new Promise(requestAnimationFrame)');
+    await shot("extract-"+width);
+    await js('stdin.focus(); const start=stdin.value.indexOf("·Ż"); stdin.setSelectionRange(start,start+2)');
+    await dom("Input.insertText",{text:"Ż·"});
+    await until('result.textContent.includes("Ready") && !document.querySelector("#stdout")');
+    await js('document.getElementById("run").click()');
+    await until('document.querySelector("#stdout")?.textContent==="ff 00"');
+    await js('stdin.select()');
+    await dom("Input.insertText",{text:"{}"});
+    await js('document.getElementById("extract").click()');
+    await until('document.querySelector("#stderr")?.textContent.includes("invalid extraction target")');
+    assert.equal(await js("stdin.value"),"{}");
+    await js('document.getElementById("restore").click()');
+    await until('result.textContent.includes("Ready")');
+    assert.deepEqual(await js("[args.value,stdin.value]"),previous);
+    const preview = 'document.querySelector(".files summary")';
+    await js(preview+'.focus()');
+    assert.equal(await js('getComputedStyle('+preview+').cursor'),"pointer");
+    await key("Enter",13);
+    await until('document.querySelector(".files details").open');
+    assert.equal(await js('document.querySelector(".files pre").textContent'),await js('document.getElementById("pb-sample").content.textContent'));
+    await key("Enter",13);
+    await until('!document.querySelector(".files details").open');
+    for (const [name,template] of [["config.pb.json","pb-sample"],["config.json","fixture"]]) {
+      const cmd = name==="config.pb.json" ? "extract --pointer /binary" : "encode";
+      await submit(cmd+" './"+name+"'", "null");
+      await until('document.querySelector(".files details[open] summary")?.textContent==='+JSON.stringify(name));
+      assert.equal(await js('document.querySelector(".files details[open] pre").textContent'),
+                   await js('document.getElementById("'+template+'").content.textContent'));
+      assert.equal(await js("stdin.value"),"null");
+      assert((await js("result.querySelector('span').textContent")).includes(name));
+      assert.equal(await js("stdout.textContent"),name==="config.pb.json" ? "00 ff" : await js('document.getElementById("pb-sample").content.textContent'));
+      if (name==="config.pb.json") {
+        await js('document.querySelector(".files details").scrollIntoView({block:"center"});new Promise(requestAnimationFrame)');
+        await shot("fixture-"+width);
+      }
+    }
     await submit("validate --lines", '"雪"\r\n{"s":"ok\\n"}\n');
     assert.equal(await js("stdin.value"),'"雪"\n{"s":"ok\\n"}\n');
     await until('document.querySelector("#stderr")?.textContent.includes("stream byte 14")');
@@ -163,19 +208,20 @@ try {
     await js('document.querySelector("#command .buttons button").click()');
     await until('document.querySelector("#stdout")?.textContent.includes("Usage:")');
     assert.equal(await js("result.querySelector('span').textContent"),"Exit 0");
-    await js('document.querySelector("summary").scrollIntoView({block:"center"});document.querySelector("summary").focus()');
-    const summary = await js('(()=>{const r=document.querySelector("summary").getBoundingClientRect();return {x:r.right-20,y:r.top+15}})()');
+    assert(await js('document.querySelector("footer > p a[href=\'https://usgraphics.com/products/berkeley-mono\']").getClientRects().length > 0'));
+    await js('document.querySelector("footer summary").scrollIntoView({block:"center"});document.querySelector("footer summary").focus()');
+    const summary = await js('(()=>{const r=document.querySelector("footer summary").getBoundingClientRect();return {x:r.right-20,y:r.top+15}})()');
     await dom("Input.dispatchMouseEvent",{type:"mouseMoved",...summary});
     assert.equal(await js("getComputedStyle(document.elementFromPoint("+summary.x+","+summary.y+")).cursor"),"pointer");
     await key("Enter",13);
-    await until('document.querySelector("details").open');
+    await until('document.querySelector("footer details").open');
     await key("Enter",13);
-    await until('!document.querySelector("details").open');
+    await until('!document.querySelector("footer details").open');
     if (width < 500) {
       await dom("Emulation.setTouchEmulationEnabled",{enabled:true});
       await dom("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[summary]});
       await dom("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-      await until('document.querySelector("details").open');
+      await until('document.querySelector("footer details").open');
       await dom("Emulation.setTouchEmulationEnabled",{enabled:false});
     } else {
       await js('stdin.scrollIntoView({block:"start"}); new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))');

@@ -16,7 +16,8 @@ const read = id => {
 assert.equal(JSON.parse(read("frontmatter")).schema, 1);
 assert(!page.includes("@@"));
 assert(!page.match(/\bsrc=/));
-assert(!page.match(/\bhref="(?!#|data:|https:\/\/github\.com\/pmarreck\/(?:pb_json|printable_binary)")/));
+assert(!page.match(/\bhref="(?!#|data:|https:\/\/github\.com\/pmarreck\/(?:pb_json|printable_binary)"|https:\/\/usgraphics\.com\/products\/berkeley-mono")/));
+assert(page.includes('href="https://usgraphics.com/products/berkeley-mono">Berkeley Mono</a> by U.S. Graphics Company.'));
 assert(page.includes('href="https://github.com/pmarreck/printable_binary">PrintableBinary</a>'));
 assert(page.includes(readFileSync(wasm + "/NOTICE.txt", "utf8")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")));

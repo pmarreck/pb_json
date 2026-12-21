@@ -7,7 +7,7 @@ function runCommand(module, args, stdin, files) {
   const input = new Map([[0, {data:encode(stdin), pos:0}]]);
   const output = [null, [], []];
   const exit = {};
-  let status = 0, written = 0, api;
+  let status = 0, written = 0, api, file = null;
   const memory = () => new Uint8Array(api.memory.buffer);
   const u32 = ptr => new DataView(api.memory.buffer).getUint32(ptr, true);
   const put = (ptr, n) => new DataView(api.memory.buffer).setUint32(ptr, n, true);
@@ -52,6 +52,7 @@ function runCommand(module, args, stdin, files) {
       if (fd !== 3 || oflags !== 0) return 76;
       const name = decode(memory().subarray(ptr, ptr + len)).replace(/^\.\//, "");
       if (!files.has(name)) return 44;
+      file = name;
       input.set(4, {data:encode(files.get(name)), pos:0});
       put(result, 4);
       return 0;
@@ -98,6 +99,6 @@ function runCommand(module, args, stdin, files) {
   }
   const stdout = join(output[1]);
   const binary = args.includes("extract") && !args.includes("--help") && !args.includes("--about");
-  return {status, stderr:decode(join(output[2])), binary,
+  return {status, stderr:decode(join(output[2])), binary, file,
           stdout:binary ? Array.from(stdout, b => b.toString(16).padStart(2, "0")).join(" ") : decode(stdout)};
 }
