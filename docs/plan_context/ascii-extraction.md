@@ -42,11 +42,16 @@ the editor, and native and WASI used different command parsers.
   widths were emulated. Mobile `Standard input` sizing displays the full
   opening document without clipping or scrolling (`clientHeight === scrollHeight`).
 
-## Release checks
+## Release verification
 
-1. Push to `yolo` with immutable push evidence and verify Mechatron Prime CI
-   for the exact pushed commit.
-2. Build the clean revision's standalone README and preview, publish to
-   `gh-pages` preserving history and prior artifacts, verify cold gzip
-   transfer size and live Pages artifacts against the built files, and run
-   `tests/browser.mjs` against the deployed URL.
+- Source commit on `yolo`: `ffd6556be852e0cbeb66525bcf23d696e42d0651` (`r19-ffd655`).
+- Exact-commit Mechatron Prime CI: PASS (`pmarreck/pb_json@ffd6556be852`, 1m 3s).
+- Pages publication commit on `gh-pages`: `958ff0888946860e9ac74cc7d30d7438fd620a3a`
+  (GitHub Actions run `50954250801`, status `built`).
+- Live URLs (`https://pmarreck.github.io/pb_json/`, `README.html`, `index.html`,
+  and `preview.png`) matched the built `r19-ffd655` artifacts byte-for-byte.
+- Cold gzip transfer for `README.html`: 299,099 bytes (`content-encoding: gzip`,
+  883,534 bytes uncompressed).
+- Live Chromium checks (`tests/browser.mjs` against `https://pmarreck.github.io/pb_json/README.html`)
+  passed across 3440, 1360, 1024, 390 and 320 px viewports with storage disabled,
+  reporting `r19-ffd655` on all five viewports and matching the `r19-ffd655` native CLI.

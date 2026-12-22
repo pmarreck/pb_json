@@ -13,4 +13,4 @@
 
 ## Extraction and browser demo
 
-- [ ] Finish verifying and publishing ASCII extraction and the visible-input-only demo. Both old targets required tags and the local builds now decode /path (context: docs/plan_context/ascii-extraction.md, id: 01a29a1a9d047ab1b7430ac0ec1b5aac, impact: 10, exposure: 10, upfront: 5, carrying: 3)
+- [x] Finish verifying and publishing ASCII extraction and the visible-input-only demo. Both old targets required tags and the local builds now decode /path (context: docs/plan_context/ascii-extraction.md, id: 01a29a1a9d047ab1b7430ac0ec1b5aac, impact: 10, exposure: 10, upfront: 5, carrying: 3, done: 2026-12-21T21:29:58.827871928-05:00, commit: ffd6556)
