@@ -10,7 +10,7 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "pb-json-elm";
-  version = "0.1.0";
+  version = "1.0.0";
   src = pkgs.lib.fileset.toSource {
     root = ./.;
     fileset = pkgs.lib.fileset.unions [ ./elm.json ./src ];

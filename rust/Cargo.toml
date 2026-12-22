@@ -1,6 +1,6 @@
 [package]
 name = "pb_json"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Pure Rust PrintableBinary JSON values codec, strict validator, extractor, and serde integration"
 license = "MIT"

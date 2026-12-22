@@ -1,7 +1,7 @@
 { pkgs, core, yyjson, printable-binary, cliHeader }:
 let
   lua = pkgs.lua5_4.src;
-  header = cliHeader "pb-json 0.1.0 | PrintableBinary JSON values | PF=wasi-wasm32";
+  header = cliHeader "pb-json 1.0.0 | PrintableBinary JSON values | PF=wasi-wasm32";
   link = name: flags: pkgs.runCommand "${name}.wasm" {
     nativeBuildInputs = [ pkgs.zig pkgs.wabt ];
   } ''

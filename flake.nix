@@ -107,8 +107,8 @@
             #define PB_ABOUT ${builtins.toJSON about}
             #define PB_SOURCE ${builtins.toJSON (builtins.readFile ./lua/cli.lua)}
           '';
-          nativeHeader = cliHeader "pb-json 0.1.0 ${revision} | PrintableBinary JSON values | PF=${platform.${system}}${pkgs.lib.optionalString pkgs.stdenv.isLinux " VARIANT=gnu"}";
-          cli = pkgs.runCommand "pb-json-0.1.0" {
+          nativeHeader = cliHeader "pb-json 1.0.0 ${revision} | PrintableBinary JSON values | PF=${platform.${system}}${pkgs.lib.optionalString pkgs.stdenv.isLinux " VARIANT=gnu"}";
+          cli = pkgs.runCommand "pb-json-1.0.0" {
             meta.mainProgram = "pb-json";
             nativeBuildInputs = [ pkgs.stdenv.cc pkgs.pkg-config ];
             buildInputs = [ pkgs.luajit ];
@@ -125,7 +125,7 @@
           };
           rust = pkgs.rustPlatform.buildRustPackage {
             pname = "pb-json-rust";
-            version = "0.1.0";
+            version = "1.0.0";
             src = rustSrc;
             cargoLock = {
               lockFile = ./rust/Cargo.lock;
