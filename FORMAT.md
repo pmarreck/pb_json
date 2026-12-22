@@ -48,3 +48,14 @@ pair, use literal mode when encoding. It quotes the marker and all literal
 replacement glyphs throughout every string, including any payload. Decode
 restores the original text in one pass. Reimport such text in literal mode
 again if its external type information has been lost.
+
+## Compatibility and versioning
+
+The v1 untagged string profile (the 34 replacement glyphs and U+F000 quoting)
+is frozen and carries no in-band version header or magic object key. Tagged
+values carry their own version token (`ρΒ1_`, `ρΤ1_`) so newer tag versions
+can coexist in the same document. Any future incompatible change to the
+untagged profile must use a distinct out-of-band identifier such as
+`.pb2.json` / `.pb2.jsonl` and an explicit codec profile. Applications that
+want self-documenting metadata keys such as `$schema` manage those keys in
+their own schema rather than inside the `pb_json` codec.
