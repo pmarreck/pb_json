@@ -17,4 +17,4 @@
 
 ## Rust library
 
-- [ ] Ship pure Rust pb_json crate with document, value, typed extraction, and serde/serde_json APIs plus native parity checks (impact: 10, exposure: 5, upfront: 6, carrying: 3, id: 01a29bb387467389854eef651a98c6cd)
+- [x] Ship pure Rust pb_json crate with document, value, typed extraction, and serde/serde_json APIs plus native parity checks (impact: 10, exposure: 5, upfront: 6, carrying: 3, id: 01a29bb387467389854eef651a98c6cd, done: 2026-12-21T23:17:49.477861342-05:00, commit: 1a1e98d)
