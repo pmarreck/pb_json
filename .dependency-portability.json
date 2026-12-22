@@ -12,6 +12,12 @@
       "path": "deps/yyjson",
       "input": "yyjson",
       "staging": "flake.nix"
+    },
+    {
+      "manifest": "rust/Cargo.toml",
+      "path": "deps/printable_binary",
+      "input": "printable-binary",
+      "staging": "flake.nix"
     }
   ]
 }

@@ -167,6 +167,29 @@ A custom parser must
 preserve number tokens and check duplicate decoded keys before constructing
 a dictionary. Pass keys through unchanged.
 
+## Reuse from Rust
+
+[rust/](rust/) provides a pure Rust `pb_json` crate (`#![forbid(unsafe_code)]`)
+with no C or Zig dependency:
+
+- **Document and streaming API:** `encode`, `encode_literal`, `decode`,
+  `validate`, `inspect`, `extract`, `extract_tagged`, plus `encode_lines`,
+  `decode_lines` and `validate_lines`.
+- **Value and typed extraction API:** `encode_value`, `encode_value_literal`,
+  `decode_value`, `extract_value`, `extract_value_tagged`,
+  `encode_bytewise_tag`, `encode_textual_tag`, and `Extracted` (`AsciiText` vs
+  `Tagged`).
+- **Serde and `serde_json` integration (default `serde` feature):**
+  `from_str`, `from_slice`, `from_reader`, `to_string`, `to_string_pretty`,
+  `to_string_literal`, `to_writer`, `decode_json_value`, `encode_json_value`,
+  `TaggedBytes`, and `#[serde(with = "pb_json::bytewise")]` / `pb_json::textual`.
+  Disable default features (`default-features = false`) for the zero-crates.io
+  core depending only on `printable_binary`.
+
+Build and verify the Rust crate offline with `nix build .#rust`. `./test` runs
+`rustfmt`, `clippy -D warnings`, unit and Serde tests (with and without default
+features), and differential parity against the native `pb-json` CLI.
+
 ## Dependencies and verification
 
 [![Mechatron Prime CI](https://img.shields.io/endpoint?url=https%3A%2F%2Fthelio-nixos.tail66c90.ts.net%2Fbadges%2Fpb_json.json&style=for-the-badge)](https://thelio-nixos.tail66c90.ts.net/mechatron-prime/)

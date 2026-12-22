@@ -14,3 +14,7 @@
 ## Extraction and browser demo
 
 - [x] Finish verifying and publishing ASCII extraction and the visible-input-only demo. Both old targets required tags and the local builds now decode /path (context: docs/plan_context/ascii-extraction.md, id: 01a29a1a9d047ab1b7430ac0ec1b5aac, impact: 10, exposure: 10, upfront: 5, carrying: 3, done: 2026-12-21T21:29:58.827871928-05:00, commit: ffd6556)
+
+## Rust library
+
+- [ ] Ship pure Rust pb_json crate with document, value, typed extraction, and serde/serde_json APIs plus native parity checks (impact: 10, exposure: 5, upfront: 6, carrying: 3, id: 01a29bb387467389854eef651a98c6cd)

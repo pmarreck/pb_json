@@ -119,8 +119,38 @@
               -L${native}/lib -lpb_json $(pkg-config --cflags --libs luajit) -o "$out/bin/pb-json"
             echo '${builtins.toJSON { inherit revision; commit = self.rev or null; }}' > "$out/provenance.json"
           '';
+          rustSrc = pkgs.runCommand "pb-json-rust-src" {} ''
+            mkdir -p "$out/deps"
+            cp -r ${pkgs.lib.fileset.toSource {
+              root = ./rust;
+              fileset = pkgs.lib.fileset.unions [ ./rust/Cargo.toml ./rust/Cargo.lock ./rust/src ./rust/tests ];
+            }}/* "$out/"
+            cp -r --no-preserve=mode ${printable-binary}/rust "$out/deps/printable_binary"
+          '';
+          rust = pkgs.rustPlatform.buildRustPackage {
+            pname = "pb-json-rust";
+            version = "0.1.0";
+            src = rustSrc;
+            cargoLock.lockFile = ./rust/Cargo.lock;
+            nativeBuildInputs = [ pkgs.clippy pkgs.rustfmt ];
+            checkPhase = ''
+              runHook preCheck
+              cargo fmt --check
+              cargo clippy --offline --locked --all-targets -- -D warnings
+              cargo clippy --offline --locked --no-default-features --all-targets -- -D warnings
+              cargo test --offline --locked
+              cargo test --offline --locked --no-default-features
+              PB_JSON_NATIVE=${cli}/bin/pb-json PB_JSON_EXAMPLES=${./examples} \
+                cargo test --offline --locked --test parity
+              runHook postCheck
+            '';
+            installPhase = ''
+              mkdir -p "$out"
+              cp -r "$src" "$out/src"
+            '';
+          };
         in {
-          inherit native values library wasmCore ffiTest;
+          inherit native values library wasmCore ffiTest rust;
           default = cli;
           frontend = import ./web/elm { inherit pkgs; };
           frontendTests = import ./web/elm/checks.nix { inherit pkgs; };
@@ -146,8 +176,10 @@
       in {
         frontend = p.frontend;
         frontendTests = p.frontendTests;
+        rust = p.rust;
         suite = pkgs.runCommand "pb-json-check" {} ''
           test -e ${p.frontendTests}
+          test -e ${p.rust}
           ${p.native}/bin/test-consumer
           ${p.ffiTest}/bin/test-ffi
           export LUA_PATH="${p.values}/lua/?.lua"
