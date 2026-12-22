@@ -35,17 +35,23 @@ syntax and whitespace, with no trailing newline.
 `.nix-out/readme/README.html` in a browser. The single file includes the
 [Elm interface](web/elm/), the WebAssembly library and the WASI command.
 Edit either document to convert it, check the round trip and inspect UTF-8
-bytes. In **Run pb-json**, click **Extract bytes** to load a small document
+bytes. In **Run pb-json**, click **Extract /path** to run
+`extract --pointer /path` on the opening document. The result is
+`\\srv\logs\a`. Change the path in **Standard input** and click **Run**.
+
+Click **Extract bytes** to load a small document
 into **Standard input** and run `extract --pointer /binary`. The pointer
 selects the `binary` field. Swap the last two characters of its value
 from `·Ż` to `Ż·` and click **Run** to see `00 ff` become `ff 00`.
 **Restore previous input** brings back your earlier arguments and text.
-Expand either bundled filename below the editor to read its contents.
-When a command opens one of those files, its preview opens automatically.
+Expand either sample below the editor to preview it. Click **Load into
+Standard input** to use it.
 
 The command accepts quoted arguments and runs in a disposable browser
-workspace. Standard input is also available as `input.json`, `input.jsonl`
-or `input.ndjson`. You can paste text or load a UTF-8 file up to 16 KiB.
+workspace. The editor is the only data source. A relative filename, even
+`config.pb.json`, gives the visible text a name for that one run.
+A `.jsonl` or `.ndjson` suffix selects JSON Lines. You can paste text
+or load a UTF-8 file up to 16 KiB.
 The browser limits output to 256 KiB and stops a worker after five seconds.
 Use the local CLI for larger inputs, pipelines or arbitrary file paths.
 
@@ -92,7 +98,9 @@ its Nix closure. Use `--about` to see the build identity and platform.
   `inspect` performs the same checks and writes a JSON object with counts of
   `text`, `bytewise` and `textual` string values. Keys are excluded.
 * `extract` validates the whole PB document before writing raw bytes, with
-  no newline added. The target must be a tagged string. Omit `--pointer`
+  no newline added. An untagged string yields its decoded ASCII text.
+  A tagged string yields its exact payload bytes, shown in hex in the
+  browser. Use `--tagged-only` to reject untagged text. Omit `--pointer`
   for the root or supply a JSON Pointer such as `/items/0/blob`. Escape
   a slash as `~1` and a tilde as `~0`. The example above prints `00 ff`.
 * Input defaults to stdin. Use a filename or `-` and redirect stdout as
@@ -153,7 +161,9 @@ use `pcall` at an input boundary.
 For another JSON parser, build `.#values` and use only `pb_json_value`.
 Call `encode(s[, literal])` or `decode(s)` on decoded UTF-8 string values.
 The first result is the transformed string and the second is its category.
-`extract(s)` returns raw bytes from a validated tag. A custom parser must
+`extract(s)` returns decoded ASCII text or raw bytes from a validated tag.
+Use `extract(s, true)` or `doc.extract(source, pointer, true)` to require a tag.
+A custom parser must
 preserve number tokens and check duplicate decoded keys before constructing
 a dictionary. Pass keys through unchanged.
 
@@ -171,7 +181,10 @@ The Lua package uses the pinned character table even if
 `PRINTABLE_BINARY_MAP` is set.
 
 A small C adapter reads strict JSON through yyjson with raw number tokens.
-The native CLI uses the Zig C ABI for validation and LuaJIT for conversion.
+Both CLI targets run the same [Lua command](lua/cli.lua), [stream
+reader](wasm/command.c) and Zig codec. The native host embeds LuaJIT.
+The WASI host embeds Lua 5.4 from the Nix pin because LuaJIT has no wasm32
+backend. The standalone Lua library also has its own document walker.
 Both walkers visit the immutable tree iteratively and use yyjson to quote
 changed strings. When updating yyjson, verify its
 contiguous preorder layout against the adapter and run the entire suite.

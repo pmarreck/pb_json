@@ -33,6 +33,7 @@ type Action
     | Pick
     | Run
     | Example String
+    | LoadExample String
     | ExtractBytes
     | Restore
     | Stop
@@ -117,21 +118,27 @@ update job initial action model =
         Example args ->
             update job initial Run { model | args = args }
 
-        ExtractBytes ->
-            case model.previous of
-                Nothing ->
-                    update job
-                        initial
-                        Run
-                        { model
-                            | args = extractArgs
-                            , stdin = extractInput
-                            , previous = Just { args = model.args, stdin = model.stdin }
-                        }
+        LoadExample content ->
+            edit
+                { model
+                    | stdin = content
+                    , previous = Just { args = model.args, stdin = model.stdin }
+                    , state = Idle
+                }
 
-                Just _ ->
-                    -- Repeating the example runs the user's edits.
-                    update job initial Run { model | args = extractArgs }
+        ExtractBytes ->
+            if model.args == extractArgs then
+                update job initial Run model
+
+            else
+                update job
+                    initial
+                    Run
+                    { model
+                        | args = extractArgs
+                        , stdin = extractInput
+                        , previous = Just { args = model.args, stdin = model.stdin }
+                    }
 
         Restore ->
             case model.previous of
@@ -219,32 +226,17 @@ view samples model =
         example name args =
             button [ type_ "button", onClick (Example args) ] [ text name ]
 
-        -- Use the file opened by WASI, even for quoted or relative paths.
-        currentFile : Maybe String
-        currentFile =
-            case model.state of
-                Completed result ->
-                    result.file
-
-                _ ->
-                    Nothing
-
         bundled : String -> String -> Html Action
         bundled name content =
-            details
-                (if currentFile == Just name then
-                    [ attribute "open" "" ]
-
-                 else
-                    []
-                )
+            details []
                 [ summary [] [ code [] [ text name ] ]
+                , button [ type_ "button", onClick (LoadExample content) ] [ text "Load into Standard input" ]
                 , pre [] [ text content ]
                 ]
     in
     section [ id "command", attribute "aria-label" "WebAssembly command" ]
         [ h2 [] [ text "Run pb-json" ]
-        , p [] [ text "Edit the arguments and standard input. Enter runs the full command locally in WASI. Quote arguments containing spaces. No shell expansion." ]
+        , p [] [ text "Standard input is the only data source. A relative filename refers to this same text. Press Enter in Arguments to run pb-json locally in WebAssembly." ]
         , Html.form [ onSubmit Run ]
             [ label [ for "args" ] [ text "Arguments" ]
             , div [ class "invocation" ]
@@ -255,6 +247,7 @@ view samples model =
             , div [ class "buttons" ]
                 [ example "Help" "--help"
                 , example "Validate" "validate"
+                , example "Extract /path" "extract --pointer /path"
                 , button [ type_ "button", id "extract", onClick ExtractBytes ] [ text "Extract bytes" ]
                 , case model.previous of
                     Just _ ->
@@ -293,9 +286,9 @@ view samples model =
                 ]
             ]
         , div [ class "files" ]
-            [ p [] [ text "Omit the filename to read Standard input. Naming a bundled file uses its contents instead." ]
+            [ p [] [ text "Preview a sample, then load it into Standard input to edit and run it." ]
             , bundled "config.pb.json" samples.pbSample
             , bundled "config.json" samples.sample
-            , p [] [ text "The names input.json, input.jsonl and input.ndjson refer to Standard input. Files stay in memory. Editing text normalizes line endings to LF. Output is limited to 256 KiB and each worker to five seconds." ]
+            , p [] [ text "Quote arguments with spaces. No shell expansion. A .jsonl or .ndjson filename selects JSON Lines. Files stay in memory. Editing text normalizes line endings to LF. Output is limited to 256 KiB and each worker to five seconds." ]
             ]
         ]

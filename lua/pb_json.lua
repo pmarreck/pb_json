@@ -72,10 +72,10 @@ local function walk(doc, count, source, mode, option)
     end
 
     if mode == "inspect" then return stats end
-    if mode == "extract" then
+    if mode == "extract" or mode == "tagged" then
         local p = native.pj_lookup(doc, option, #option, size)
         if p == nil then error("invalid extraction target", 0) end
-        return value.extract(ffi.string(p, size[0]))
+        return value.extract(ffi.string(p, size[0]), mode == "tagged")
     end
     if out then return out:put(source:sub(first)):tostring() end
     return source
@@ -108,9 +108,9 @@ function M.validate(source, stream_base)
     error(reason, 0)
 end
 function M.inspect(source) return process(source, "inspect") end
-function M.extract(source, pointer)
+function M.extract(source, pointer, tagged_only)
     assert(pointer == nil or type(pointer) == "string", "expected JSON Pointer")
-    return process(source, "extract", pointer or "")
+    return process(source, tagged_only == true and "tagged" or "extract", pointer or "")
 end
 
 return M

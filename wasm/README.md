@@ -21,7 +21,13 @@ wat2wasm wat/pb-json.wat -o pb-json.wasm
 wat2wasm wat/pb-json-wasi.wat -o pb-json-wasi.wasm
 ```
 
-The WASI command accepts the same arguments as [the native CLI](../README.md).
+The WASI command runs the same embedded Lua command source, C stream driver
+and Zig codec as [the native CLI](../README.md). Native embeds LuaJIT.
+For wasm32 the build compiles the reference Lua interpreter and string
+library from the same Nix pin. Only the embedded CLI chunk is evaluated.
+Arguments and document bytes are data. WASI Preview 1 lacks nonlocal
+jumps, so an internal Lua VM failure terminates the instance. Command,
+input and codec errors use ordinary status returns on both targets.
 Use stdin without filesystem access, or preopen a directory for named files.
 
 ```sh
@@ -66,14 +72,18 @@ Calls have independent state. JSON Lines framing belongs to the caller.
 | PB_DECODE | 1 | Ordinary document with tags intact |
 | PB_VALIDATE | 2 | Empty on success |
 | PB_INSPECT | 3 | JSON counts without a trailing newline |
-| PB_EXTRACT | 4 | Raw bytes at the supplied JSON Pointer |
+| PB_EXTRACT | 4 | Decoded ASCII text or tagged bytes at the supplied JSON Pointer |
 | PB_ENCODE_LITERAL | 5 | PB document treating tags as text |
 | PB_VALUE_ENCODE | 6 | Encoded value without JSON quotes |
 | PB_VALUE_DECODE | 7 | Decoded value without JSON quotes |
-| PB_VALUE_EXTRACT | 8 | Raw bytes from a tagged value |
+| PB_VALUE_EXTRACT | 8 | Decoded ASCII text or tagged bytes from a value |
 | PB_VALUE_ENCODE_LITERAL | 9 | Encoded literal value without JSON quotes |
+| PB_EXTRACT_TAGGED | 10 | Require a tag at the supplied JSON Pointer |
 
-Only operation 4 takes a pointer string. An empty pointer selects the root.
+Operations 4 and 10 take a pointer string. An empty pointer selects the root.
+Native callers can use `pb_json_process_info` with a final `int *` argument
+to distinguish tagged output (1) from plain text (0). The WASI command
+exports `pb_json_binary_output()` for the same purpose after execution.
 Status 0 means success, 1 means invalid input, 2 means invalid arguments,
 and 3 means allocation failure. Check status even when the buffer is empty.
 

@@ -10,3 +10,7 @@
 - [x] Build an offline interactive README with the Zig Wasm library, verify both directions, byte inspection, reset and static fallback in a browser (impact: 10, exposure: 5, upfront: 4, carrying: 2, id: 01a293c660e5757d9398e9f0ecde95c3, commit: 3c49559, done: 2026-12-20T09:18:28.929384242-05:00)
 - [x] Publish the public repository and interactive README, demonstrate extreme escaping and UTF-8 sizes, and verify Pages before linking it (impact: 5, exposure: 5, upfront: 2, carrying: 1, id: 01a293c6611f7953bf1546f15fbd3597, commit: f36f36b, done: 2026-12-20T09:40:07.600236702-05:00)
 - [x] Move the interactive README and both public URLs to optimized Elm, run real WASI commands and verify the published browser experience (impact: 10, exposure: 10, upfront: 5, carrying: 3, id: 01a294e9a8fa7345aa01e08615cedb21, commit: d7ae9b5, done: 2026-12-20T17:37:42.946961321-05:00)
+
+## Extraction and browser demo
+
+- [ ] Finish verifying and publishing ASCII extraction and the visible-input-only demo. Both old targets required tags and the local builds now decode /path (context: docs/plan_context/ascii-extraction.md, id: 01a29a1a9d047ab1b7430ac0ec1b5aac, impact: 10, exposure: 10, upfront: 5, carrying: 3)

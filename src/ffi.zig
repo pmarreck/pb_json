@@ -47,14 +47,18 @@ fn sourceOffset(source: []const u8, start: usize, text: []const u8, offset: usiz
     return i;
 }
 
-fn transform(a: std.mem.Allocator, op: c_int, input: []const u8, pointer: []const u8, issue: *value.Problem) ![]const u8 {
+fn transform(a: std.mem.Allocator, op: c_int, input: []const u8, pointer: []const u8, issue: *value.Problem, tagged: *bool) ![]const u8 {
     const mode: value.Mode = switch (op) {
         c.PB_ENCODE, c.PB_VALUE_ENCODE => .encode,
         c.PB_ENCODE_LITERAL, c.PB_VALUE_ENCODE_LITERAL => .literal,
         c.PB_VALUE_EXTRACT => .extract,
         else => .decode,
     };
-    if (op >= c.PB_VALUE_ENCODE) return (try value.convert(a, input, mode, issue)).bytes;
+    if (op >= c.PB_VALUE_ENCODE and op <= c.PB_VALUE_ENCODE_LITERAL) {
+        const result = try value.convert(a, input, mode, issue);
+        tagged.* = mode == .extract and result.kind != .text;
+        return result.bytes;
+    }
 
     var count: usize = 0;
     var why: [*c]const u8 = null;
@@ -63,6 +67,14 @@ fn transform(a: std.mem.Allocator, op: c_int, input: []const u8, pointer: []cons
         return error.Json;
     };
     defer c.pj_close(doc);
+    // Lookup and traversal borrow the same yyjson string. Remember its
+    // opening quote so an extraction error identifies the selected token.
+    var target_len: usize = 0;
+    const target = if (op == c.PB_EXTRACT or op == c.PB_EXTRACT_TAGGED)
+        c.pj_lookup(doc, pointer.ptr, pointer.len, &target_len)
+    else
+        null;
+    var target_start: usize = 0;
     var stats = std.EnumArray(value.Kind, usize).initFill(0);
     var stack: std.ArrayList(Frame) = .empty;
     var out: std.ArrayList(u8) = .empty;
@@ -100,6 +112,7 @@ fn transform(a: std.mem.Allocator, op: c_int, input: []const u8, pointer: []cons
                         return issue.fail(start, "duplicate key in object");
                     continue;
                 }
+                if (target == token.data) target_start = start;
                 var scratch = std.heap.ArenaAllocator.init(std.heap.c_allocator);
                 defer scratch.deinit();
                 const result = value.convert(scratch.allocator(), text, mode, issue) catch |err| {
@@ -124,11 +137,16 @@ fn transform(a: std.mem.Allocator, op: c_int, input: []const u8, pointer: []cons
         c.PB_INSPECT => return std.fmt.allocPrint(a, "{{\"text\":{d},\"bytewise\":{d},\"textual\":{d}}}", .{
             stats.get(.text), stats.get(.bytewise), stats.get(.textual),
         }),
-        c.PB_EXTRACT => {
-            var len: usize = 0;
-            const text = c.pj_lookup(doc, pointer.ptr, pointer.len, &len) orelse
-                return issue.fail(0, "invalid extraction target");
-            return (try value.convert(a, text[0..len], .extract, issue)).bytes;
+        c.PB_EXTRACT, c.PB_EXTRACT_TAGGED => {
+            const text = target orelse return error.Pointer;
+            const selected = value.convert(a, text[0..target_len], .extract, issue) catch |err| {
+                issue.offset = target_start;
+                return err;
+            };
+            tagged.* = selected.kind != .text;
+            if (!tagged.* and op == c.PB_EXTRACT_TAGGED)
+                return issue.fail(target_start, "invalid extraction target, expected a tagged value");
+            return selected.bytes;
         },
         else => {
             if (first == 0) return input;
@@ -151,19 +169,26 @@ fn locate(out: *c.pb_json_result, input: []const u8, offset: usize) void {
 }
 
 export fn pb_json_process(op: c_int, data: ?[*]const u8, len: usize, path: ?[*]const u8, path_len: usize, dest: ?*c.pb_json_result) c_int {
+    return pb_json_process_info(op, data, len, path, path_len, dest, null);
+}
+
+export fn pb_json_process_info(op: c_int, data: ?[*]const u8, len: usize, path: ?[*]const u8, path_len: usize, dest: ?*c.pb_json_result, tagged_out: ?*c_int) c_int {
+    if (tagged_out) |flag| flag.* = 0;
     const out = dest orelse return 2;
     out.* = std.mem.zeroes(c.pb_json_result);
     if ((data == null and len != 0) or (path == null and path_len != 0) or
-        (path_len != 0 and op != c.PB_EXTRACT) or op < 0 or op > c.PB_VALUE_ENCODE_LITERAL) return 2;
+        (path_len != 0 and op != c.PB_EXTRACT and op != c.PB_EXTRACT_TAGGED) or op < 0 or op > c.PB_EXTRACT_TAGGED) return 2;
     const input = if (data) |p| p[0..len] else "";
     const pointer = if (path) |p| p[0..path_len] else "";
     var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer arena.deinit();
     var issue = value.Problem{};
     var status: c_int = 0;
-    const result = transform(arena.allocator(), op, input, pointer, &issue) catch |err| blk: {
+    var tagged = false;
+    const result = transform(arena.allocator(), op, input, pointer, &issue, &tagged) catch |err| blk: {
         if (err == error.OutOfMemory or err == error.Overflow) return 3;
         status = 1;
+        if (err == error.Pointer) break :blk "invalid extraction target, JSON Pointer must select a string";
         locate(out, input, issue.offset);
         break :blk std.fmt.allocPrint(arena.allocator(), "{s} at byte {d} (line {d}, column {d}): {s}", .{
             if (err == error.Json) "invalid JSON" else "invalid PB", out.offset, out.line, out.column, issue.reason,
@@ -174,5 +199,6 @@ export fn pb_json_process(op: c_int, data: ?[*]const u8, len: usize, path: ?[*]c
         @memcpy(out.data[0..result.len], result);
         out.len = result.len;
     }
+    if (tagged_out) |flag| flag.* = @intFromBool(tagged and status == 0);
     return status;
 }

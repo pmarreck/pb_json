@@ -48,7 +48,10 @@ end
 assert(v.encode(B .. "¶", true) == marker .. B .. marker .. "¶")
 assert(v.extract(B .. "·Ż") == "\0\255")
 assert(v.extract(T .. "¶") == "\n")
-rejects(v.extract, "ABC")
+assert(v.extract("ABC") == "ABC")
+assert(not pcall(v.extract, "ABC", true))
+assert(v.extract("⧷⧷srv⧷logs⧷a") == [=[\\srv\logs\a]=])
+rejects(v.extract, "雪")
 for _, bad in ipairs({B .. " ", B .. "🙂", T .. marker, T .. pb.encode("中"),
     B .. marker .. "/ρΒ", marker .. "ρΒ_", marker .. "ρΒ2_", marker .. "ρΤ1", marker .. "ρX"}) do
     for _, fn in ipairs({v.encode, v.decode, v.extract}) do rejects(fn, bad) end

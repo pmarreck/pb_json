@@ -1,12 +1,22 @@
-{ pkgs, core, yyjson, printable-binary }:
+{ pkgs, core, yyjson, printable-binary, cliHeader }:
 let
+  lua = pkgs.lua5_4.src;
+  header = cliHeader "pb-json 0.1.0 | PrintableBinary JSON values | PF=wasi-wasm32";
   link = name: flags: pkgs.runCommand "${name}.wasm" {
     nativeBuildInputs = [ pkgs.zig pkgs.wabt ];
   } ''
     export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/global" ZIG_LOCAL_CACHE_DIR="$TMPDIR/local"
     mkdir -p "$ZIG_GLOBAL_CACHE_DIR" "$ZIG_LOCAL_CACHE_DIR"
-    ${pkgs.lib.optionalString (name == "pb-json-wasi") "cp ${./command.c} command.c"}
-    zig build-exe -target wasm32-wasi -OReleaseSmall -fstrip -lc -I${core}/include \
+    ${pkgs.lib.optionalString (name == "pb-json-wasi") ''
+      cp ${./command.c} command.c
+      ln -s ${header} cli.h
+      tar xf ${lua} --strip-components=1
+      # WASI Preview 1 has no setjmp. Only trusted embedded Lua is compiled.
+      # All visitor errors use ordinary status returns from the shared driver.
+      substituteInPlace src/ldo.c --replace-fail '#include <setjmp.h>' '#include "lua-wasi.h"'
+      cp ${./lua-wasi.h} src/lua-wasi.h
+    ''}
+    zig build-exe -j2 -target wasm32-wasi -OReleaseSmall -fstrip -lc -I${core}/include \
       ${pkgs.lib.trim flags} ${core}/lib/libpb_json.a ${core}/lib/libyyjson.a -femit-bin="$out"
     wasm-validate "$out"
   '';
@@ -14,7 +24,11 @@ let
     -fno-entry -mexec-model=reactor --export=pb_json_process --export=pb_json_release \
       --export=pb_json_alloc --export=pb_json_free
   '';
-  command = link "pb-json-wasi" "command.c";
+  # Single-threaded WASI has no asynchronous signals. Use Lua's configurable
+  # integer type for the debug hook flags instead of including signal.h.
+  command = link "pb-json-wasi" ''
+    -Dl_signalT=int -Isrc command.c src/{lapi,lauxlib,lcode,lctype,ldebug,ldo,ldump,lfunc,lgc,llex,lmem,lobject,lopcodes,lparser,lstate,lstring,lstrlib,ltable,ltm,lundump,lvm,lzio}.c
+  '';
   wasi = "${pkgs.zig}/lib/zig/libc/wasi";
   render = pkgs.writeShellScriptBin "render-pb-json" ''
     set -eu -o pipefail
@@ -36,6 +50,8 @@ let
       cat ${yyjson}/LICENSE
       echo "Zig"
       cat ${pkgs.zig.src}/LICENSE
+      echo "Lua (command interpreter)"
+      ${pkgs.gnutar}/bin/tar xOf ${lua} --wildcards '*/src/lua.h' --use-compress-program=${pkgs.gzip}/bin/gzip | ${pkgs.gnused}/bin/sed -n '/^\* Copyright/,/^\*\*\*/p'
       echo "wasi-libc"
       cat ${wasi}/LICENSE ${wasi}/LICENSE-MIT ${wasi}/libc-bottom-half/cloudlibc/LICENSE ${wasi}/libc-top-half/musl/COPYRIGHT
     } | ${pkgs.gnused}/bin/sed 's/[[:blank:]]*$//' > "$1/NOTICE.txt"

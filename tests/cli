@@ -28,6 +28,21 @@ check "$LINENO" 0 inspect "$fixtures/config.pb.json"
 printf '\0\377' >expected
 check "$LINENO" 0 --pointer /binary extract "$fixtures/config.pb.json"
 check "$LINENO" 0 extract <<< '"\uf000ρΒ1_·Ż"'
+printf '%s' '\\srv\logs\a' >expected
+check "$LINENO" 0 extract --pointer /path <<'JSON'
+{
+  "json": "{ˮpˮ:ˮC:⧷⧷tmp⧷⧷aˮ}",
+  "path": "⧷⧷srv⧷logs⧷a",
+  "雪": ["⏎¶⇥·", "¶"],
+  "id": 9007199254740993
+}
+JSON
+printf '%s' 'ASCII 123' >expected
+check "$LINENO" 0 extract <<< '"ASCII 123"'
+printf 'A\0B' >expected
+check "$LINENO" 0 extract <<< '"A·B"'
+printf '%s' 'https://example.org/a?q=x&z=1' >expected
+check "$LINENO" 0 extract --pointer /url "$fixtures/config.pb.json"
 printf '"ρΒ1_¶"\n' >expected
 check "$LINENO" 0 --literal-tags encode <<< '"\uf000ρΒ1_¶"'
 printf '"¶"\n{"key":"·"}\n' >expected
@@ -56,7 +71,12 @@ check "$LINENO" 1 encode invalid.jsonl
 grep -q "record 1.*JSON at byte 3" diagnostic || fail "$LINENO"
 check "$LINENO" 1 validate <<< '"\uf000ρΒ1_!SECRET"'
 check "$LINENO" 1 encode <<< '{"SECRET":'
-check "$LINENO" 1 extract --pointer /url "$fixtures/config.pb.json"
+check "$LINENO" 1 extract --tagged-only --pointer /url "$fixtures/config.pb.json"
+grep -q 'line 3, column 10.*tagged' diagnostic || fail "$LINENO"
+check "$LINENO" 1 extract --pointer /x <<< '{"x":"雪"}'
+grep -q 'byte 5.*ASCII' diagnostic || fail "$LINENO"
+check "$LINENO" 1 extract --pointer /x <<< '{"x":"ABC","bad":"\uf000ρΒ1_!"}'
+check "$LINENO" 2 validate --tagged-only
 check "$LINENO" 1 --document validate records.pb.jsonl
 check "$LINENO" 1 encode absent-SECRET
 check "$LINENO" 2 decode --literal-tags

@@ -114,7 +114,7 @@ const command = new WebAssembly.Module(commandBytes);
 function execute(args, text = "") {
   let response;
   self.postMessage = data => { response = data; };
-  self.onmessage({data:{tag:"command", args, text, module:command, sample:read("fixture"), wire:read("pb-sample")}});
+  self.onmessage({data:{tag:"command", args, text, module:command}});
   assert.equal(response.tag, "finished", response.error);
   return response;
 }
@@ -127,6 +127,11 @@ for (const [args, input] of [
   [["encode","--literal-tags"], '"\\uf000ρΒ1_·Ż"'],
   [["encode","--lines"], '"a\\t"\n123\n'],
   [["extract","--pointer","/b"], '{"b":"\\uf000ρΒ1_·Ż"}'],
+  [["extract","--pointer","/path"], wire],
+  [["extract","--pointer","/path"], '{"path":"unchanged ASCII 123"}'],
+  [["extract","--pointer","/path"], '{"path":"雪"}'],
+  [["extract","--pointer","/path","--tagged-only"], wire],
+  [["extract","--pointer","/path"], '{"path":"broken",}'],
   [["encode","--document","--lines"], "true"],
   [["unknown"], "null"]
 ]) {
@@ -136,10 +141,15 @@ for (const [args, input] of [
   assert.equal(result.stdout, result.binary
     ? Array.from(native.stdout, b => b.toString(16).padStart(2, "0")).join(" ")
     : native.stdout.toString());
-  assert.equal(Boolean(result.stderr), Boolean(native.stderr.length));
+  assert.equal(result.stderr,native.stderr.toString());
 }
-assert.equal(execute(["encode","config.json"]).stdout, read("pb-sample"));
-assert.equal(execute(["extract","--pointer","/binary","config.pb.json"]).stdout, "00 ff");
+assert.equal(execute(["encode","config.json"], read("fixture")).stdout, read("pb-sample"));
+assert.equal(execute(["extract","--pointer","/binary","config.pb.json"],read("pb-sample")).stdout, "00 ff");
+assert.equal(execute(["extract","--pointer","/binary","config.pb.json"],"{}").status,1);
+assert.equal(execute(["extract","--pointer","/path","config.pb.json"],wire).stdout,"\\\\srv\\logs\\a");
+assert.equal(execute(["extract","--pointer","/path","my-file.json"],'{"path":"AB"}').stdout,"AB");
+assert.equal(execute(["extract","--pointer","/path"],wire).binary,false);
+assert.equal(execute(["extract"],'"\\uf000ρΒ1_ABC"').binary,true);
 assert.equal(execute(["encode","input.jsonl"], '"\\n"\n1\n').stdout, '"¶"\n1\n');
 assert.equal(execute(["decode","input.ndjson"], '"¶"\n').stdout, '"\\n"\n');
 assert.equal(execute(["encode","../private"]).status, 1);

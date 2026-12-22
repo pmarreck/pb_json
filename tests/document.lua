@@ -36,7 +36,10 @@ for _, doc in ipairs({"", " ", "null true", "0\0", "01", "NaN", "[,]", "/*x*/0",
     rejects(json.encode, doc, "JSON")
 end
 rejects(json.validate, [=[{"SECRET":"\n"}]=], "invalid")
-rejects(json.extract, tags, "target", "/s")
+assert(json.extract(tags, "/s") == "x")
+assert(not pcall(json.extract, tags, "/s", true))
+assert(json.extract('{"path":"⧷⧷srv⧷logs⧷a"}', "/path") == [=[\\srv\logs\a]=])
+rejects(json.extract, '"雪"', "ASCII")
 rejects(json.extract, tags, "target", "/missing")
 rejects(json.extract, [=[["\uf000ρΒ1_A","\uf000ρΒ1_!"]]=], "invalid", "/0")
 local deep = ("["):rep(5000) .. '"¶"' .. ("]"):rep(5000)

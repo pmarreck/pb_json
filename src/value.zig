@@ -59,14 +59,13 @@ pub fn convert(a: std.mem.Allocator, input: []const u8, mode: Mode, problem: *Pr
             .kind = if (is_text) .textual else .bytewise,
         };
     }
-    if (mode == .extract) return problem.fail(0, "invalid extraction target, expected a tagged value");
     var iter = view.iterator();
     var out: std.ArrayList(u8) = .empty;
     while (iter.nextCodepointSlice()) |unit| {
         const offset = iter.i - unit.len;
         const marked = std.mem.eql(u8, unit, marker);
         const glyph = glyphs.get(unit);
-        if (mode == .decode) {
+        if (mode == .decode or mode == .extract) {
             if (marked) {
                 const next = iter.nextCodepointSlice() orelse return problem.fail(offset, "invalid dangling PB quote");
                 if (!glyphs.has(next) and !std.mem.eql(u8, next, marker))
@@ -82,6 +81,11 @@ pub fn convert(a: std.mem.Allocator, input: []const u8, mode: Mode, problem: *Pr
         } else {
             if (marked or glyph != null) try out.appendSlice(a, marker);
             try out.appendSlice(a, unit);
+        }
+    }
+    if (mode == .extract) {
+        for (out.items) |byte| {
+            if (byte >= 128) return problem.fail(0, "invalid extraction target, expected ASCII text or a tagged value");
         }
     }
     return .{ .bytes = out.items };

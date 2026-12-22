@@ -1,10 +1,13 @@
 // The command's complete WASI Preview 1 import set. A fresh instance has
 // exactly one read-only preopen (.) and no host filesystem or shell.
-function runCommand(module, args, stdin, files) {
+function runCommand(module, args, stdin) {
   const encode = value => new TextEncoder().encode(value);
   const decode = bytes => new TextDecoder("utf-8", {fatal:true, ignoreBOM:true}).decode(bytes);
   const argv = ["pb-json", ...args].map(s => encode(s + "\0"));
-  const input = new Map([[0, {data:encode(stdin), pos:0}]]);
+  // Both stdin and any relative filename read the same editor snapshot.
+  // Keep separate file positions so opening an alias starts at byte zero.
+  const data = encode(stdin);
+  const input = new Map([[0, {data, pos:0}]]);
   const output = [null, [], []];
   const exit = {};
   let status = 0, written = 0, api, file = null;
@@ -23,6 +26,12 @@ function runCommand(module, args, stdin, files) {
     return 0;
   }
   const wasi = {
+    // The embedded Lua runtime seeds its string table from time(NULL).
+    clock_time_get(clock, precision, result) {
+      if (clock !== 0) return 28;
+      new DataView(api.memory.buffer).setBigUint64(result, BigInt(Date.now()) * 1000000n, true);
+      return 0;
+    },
     args_sizes_get(argc, length) {
       put(argc, argv.length);
       put(length, argv.reduce((sum, arg) => sum + arg.length, 0));
@@ -51,9 +60,9 @@ function runCommand(module, args, stdin, files) {
     path_open(fd, flags, ptr, len, oflags, rights, inherit, fdflags, result) {
       if (fd !== 3 || oflags !== 0) return 76;
       const name = decode(memory().subarray(ptr, ptr + len)).replace(/^\.\//, "");
-      if (!files.has(name)) return 44;
+      if (!name || name.startsWith("/") || name.split("/").some(p => !p || p === ".." || p === ".")) return 44;
       file = name;
-      input.set(4, {data:encode(files.get(name)), pos:0});
+      input.set(4, {data, pos:0});
       put(result, 4);
       return 0;
     },
@@ -98,7 +107,7 @@ function runCommand(module, args, stdin, files) {
     return bytes;
   }
   const stdout = join(output[1]);
-  const binary = args.includes("extract") && !args.includes("--help") && !args.includes("--about");
+  const binary = status === 0 && api.pb_json_binary_output() === 1;
   return {status, stderr:decode(join(output[2])), binary, file,
           stdout:binary ? Array.from(stdout, b => b.toString(16).padStart(2, "0")).join(" ") : decode(stdout)};
 }
