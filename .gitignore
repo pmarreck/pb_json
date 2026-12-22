@@ -12,7 +12,6 @@
 
 elm-stuff/
 /rust/target/
-/rust/deps/
 
 # Session handoffs
 HANDOFF*

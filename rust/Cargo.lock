@@ -26,6 +26,7 @@ dependencies = [
 [[package]]
 name = "printable_binary"
 version = "0.1.0"
+source = "git+https://github.com/pmarreck/printable-binary?rev=2a876f2300b9dfe9e08f478835b62c9db3db738f#2a876f2300b9dfe9e08f478835b62c9db3db738f"
 
 [[package]]
 name = "proc-macro2"

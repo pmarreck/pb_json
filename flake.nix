@@ -119,22 +119,28 @@
               -L${native}/lib -lpb_json $(pkg-config --cflags --libs luajit) -o "$out/bin/pb-json"
             echo '${builtins.toJSON { inherit revision; commit = self.rev or null; }}' > "$out/provenance.json"
           '';
-          rustSrc = pkgs.runCommand "pb-json-rust-src" {} ''
-            mkdir -p "$out/deps"
-            cp -r ${pkgs.lib.fileset.toSource {
-              root = ./rust;
-              fileset = pkgs.lib.fileset.unions [ ./rust/Cargo.toml ./rust/Cargo.lock ./rust/src ./rust/tests ];
-            }}/* "$out/"
-            cp -r --no-preserve=mode ${printable-binary}/rust "$out/deps/printable_binary"
-          '';
+          rustSrc = pkgs.lib.fileset.toSource {
+            root = ./rust;
+            fileset = pkgs.lib.fileset.unions [ ./rust/Cargo.toml ./rust/Cargo.lock ./rust/src ./rust/tests ];
+          };
           rust = pkgs.rustPlatform.buildRustPackage {
             pname = "pb-json-rust";
             version = "0.1.0";
             src = rustSrc;
-            cargoLock.lockFile = ./rust/Cargo.lock;
+            cargoLock = {
+              lockFile = ./rust/Cargo.lock;
+              outputHashes = {
+                "printable_binary-0.1.0" = "sha256-zpoM6MZQh0n0KUADVbAl/+xzQzb1Feydxhh0owKNwTA=";
+              };
+            };
             nativeBuildInputs = [ pkgs.clippy pkgs.rustfmt ];
             checkPhase = ''
               runHook preCheck
+              if grep -Eq '(^|[^[:alnum:]_])path[[:space:]]*=' Cargo.toml; then
+                echo "rust/Cargo.toml must not declare local path dependencies" >&2
+                exit 1
+              fi
+              grep -Fq 'rev = "${printable-binary.rev}"' Cargo.toml
               cargo fmt --check
               cargo clippy --offline --locked --all-targets -- -D warnings
               cargo clippy --offline --locked --no-default-features --all-targets -- -D warnings
@@ -142,6 +148,36 @@
               cargo test --offline --locked --no-default-features
               PB_JSON_NATIVE=${cli}/bin/pb-json PB_JSON_EXAMPLES=${./examples} \
                 cargo test --offline --locked --test parity
+              consumer="$TMPDIR/external-consumer"
+              mkdir -p "$consumer/src"
+              cp Cargo.lock "$consumer/Cargo.lock"
+              cat > "$consumer/Cargo.toml" <<EOF
+              [package]
+              name = "pb-json-external-consumer"
+              version = "0.1.0"
+              edition = "2021"
+
+              [dependencies]
+              pb_json = { path = "$PWD" }
+              EOF
+              cat > "$consumer/src/main.rs" <<'EOF'
+              use std::collections::BTreeMap;
+
+              fn main() {
+                  let pb = pb_json::encode(r#"{"path":"\\\\srv\\logs\\a"}"#).unwrap();
+                  assert_eq!(pb, r#"{"path":"⧷⧷srv⧷logs⧷a"}"#);
+                  let decoded: BTreeMap<String, String> = pb_json::from_str(&pb).unwrap();
+                  assert_eq!(decoded["path"], r"\\srv\logs\a");
+                  let extracted = pb_json::extract(&pb, "/path").unwrap();
+                  assert_eq!(extracted.as_ascii_str(), Some(r"\\srv\logs\a"));
+                  let lines: Vec<BTreeMap<String, String>> =
+                      pb_json::from_lines_str(&format!("{pb}\n"))
+                          .collect::<Result<_, _>>()
+                          .unwrap();
+                  assert_eq!(lines, vec![decoded]);
+              }
+              EOF
+              (cd "$consumer" && cargo run --offline)
               runHook postCheck
             '';
             installPhase = ''

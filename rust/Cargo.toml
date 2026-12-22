@@ -10,7 +10,7 @@ default = ["serde"]
 serde = ["dep:serde", "dep:serde_json"]
 
 [dependencies]
-printable_binary = { path = "deps/printable_binary" }
+printable_binary = { git = "https://github.com/pmarreck/printable-binary", rev = "2a876f2300b9dfe9e08f478835b62c9db3db738f" }
 serde = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
 
