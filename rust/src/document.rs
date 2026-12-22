@@ -182,6 +182,14 @@ fn stream_lines<R: BufRead, W: Write>(
                     out.flush()?;
                 }
             }
+            Ok(DocOutput::Stats(stats)) => {
+                if let Some(out) = writer.as_deref_mut() {
+                    let json = stats.to_json();
+                    out.write_all(json.as_bytes())?;
+                    out.write_all(b"\n")?;
+                    out.flush()?;
+                }
+            }
             Ok(DocOutput::Empty) => {}
             Ok(_) => unreachable!("unexpected line operation output"),
             Err(source) => {
@@ -196,6 +204,56 @@ fn stream_lines<R: BufRead, W: Write>(
         base += consumed;
     }
     Ok(())
+}
+
+/// Iterator over per-record [`Stats`] from a PB JSON Lines / NDJSON reader.
+pub struct InspectLines<R> {
+    reader: R,
+    buf: Vec<u8>,
+    record: u64,
+    base: u64,
+    done: bool,
+}
+
+impl<R: BufRead> Iterator for InspectLines<R> {
+    type Item = Result<Stats, LineError>;
+
+    /// `@big_o: pb_json::document::InspectLines::next | n = line_bytes | time = O(n) | space = O(n)`
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        self.buf.clear();
+        let read = match self.reader.read_until(b'\n', &mut self.buf) {
+            Ok(0) => {
+                self.done = true;
+                return None;
+            }
+            Ok(n) => n,
+            Err(err) => {
+                self.done = true;
+                return Some(Err(LineError::Io(err)));
+            }
+        };
+        let consumed = read as u64;
+        if self.buf.last() == Some(&b'\n') {
+            self.buf.pop();
+        }
+        self.record += 1;
+        let current_base = self.base;
+        self.base += consumed;
+        match inspect(&self.buf) {
+            Ok(stats) => Some(Ok(stats)),
+            Err(source) => {
+                let offset = source.location().map(|loc| loc.offset as u64).unwrap_or(0);
+                Some(Err(LineError::Record {
+                    record: self.record,
+                    stream_offset: current_base + offset,
+                    source,
+                }))
+            }
+        }
+    }
 }
 
 /// Stream ordinary JSON Lines / NDJSON records into PB JSON Lines one record at a time.
@@ -227,4 +285,24 @@ pub fn decode_lines<R: BufRead, W: Write>(reader: R, mut writer: W) -> Result<()
 /// `@big_o: pb_json::document::validate_lines | n = total_bytes | time = O(n) | space = O(max_line_bytes)`
 pub fn validate_lines<R: BufRead>(reader: R) -> Result<(), LineError> {
     stream_lines::<R, io::Sink>(reader, None, DocOp::Validate)
+}
+
+/// Validate and inspect PB JSON Lines, writing one compact JSON stats object per line.
+///
+/// `@big_o: pb_json::document::inspect_lines | n = total_bytes | time = O(n) | space = O(max_line_bytes)`
+pub fn inspect_lines<R: BufRead, W: Write>(reader: R, mut writer: W) -> Result<(), LineError> {
+    stream_lines(reader, Some(&mut writer), DocOp::Inspect)
+}
+
+/// Stream per-record [`Stats`] from a PB JSON Lines / NDJSON reader as an iterator.
+///
+/// `@big_o: pb_json::document::inspect_lines_iter | n = 1 | time = O(1) | space = O(1)`
+pub fn inspect_lines_iter<R: BufRead>(reader: R) -> InspectLines<R> {
+    InspectLines {
+        reader,
+        buf: Vec::new(),
+        record: 0,
+        base: 0,
+        done: false,
+    }
 }

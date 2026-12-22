@@ -174,7 +174,8 @@ with no C or Zig dependency:
 
 - **Document and streaming API:** `encode`, `encode_literal`, `decode`,
   `validate`, `inspect`, `extract`, `extract_tagged`, plus `encode_lines`,
-  `decode_lines` and `validate_lines`.
+  `encode_lines_literal`, `decode_lines`, `validate_lines`, `inspect_lines`,
+  and `inspect_lines_iter`.
 - **Value and typed extraction API:** `encode_value`, `encode_value_literal`,
   `decode_value`, `extract_value`, `extract_value_tagged`,
   `encode_bytewise_tag`, `encode_textual_tag`, and `Extracted` (`AsciiText` vs
@@ -182,7 +183,10 @@ with no C or Zig dependency:
 - **Serde and `serde_json` integration (default `serde` feature):**
   `from_str`, `from_slice`, `from_reader`, `to_string`, `to_string_pretty`,
   `to_string_literal`, `to_writer`, `decode_json_value`, `encode_json_value`,
-  `TaggedBytes`, and `#[serde(with = "pb_json::bytewise")]` / `pb_json::textual`.
+  `TaggedBytes`, `#[serde(with = "pb_json::bytewise")]` / `pb_json::textual`,
+  and typed NDJSON/JSONL streaming (`from_lines`, `from_lines_str`,
+  `from_lines_slice`, `write_line`, `write_line_literal`, `to_lines`,
+  `to_lines_literal`, `to_lines_string`).
   Disable default features (`default-features = false`) for the zero-crates.io
   core depending only on `printable_binary`.
 

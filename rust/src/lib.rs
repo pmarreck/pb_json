@@ -12,14 +12,22 @@ pub mod error;
 mod json;
 mod json_lex;
 #[cfg(feature = "serde")]
+pub mod serde_lines;
+#[cfg(feature = "serde")]
 pub mod serde_support;
 pub mod value;
 
 pub use document::{
     decode, decode_lines, encode, encode_lines, encode_lines_literal, encode_literal, extract,
-    extract_tagged, inspect, validate, validate_lines, LineError, Stats,
+    extract_tagged, inspect, inspect_lines, inspect_lines_iter, validate, validate_lines,
+    InspectLines, LineError, Stats,
 };
 pub use error::{locate, Error, ErrorKind, Location};
+#[cfg(feature = "serde")]
+pub use serde_lines::{
+    from_lines, from_lines_slice, from_lines_str, to_lines, to_lines_literal, to_lines_string,
+    write_line, write_line_literal, LineReader, LineSerdeError,
+};
 #[cfg(feature = "serde")]
 pub use serde_support::{
     bytewise, decode_json_value, encode_json_value, encode_json_value_literal, from_reader,

@@ -6,9 +6,9 @@ use std::io::Cursor;
 use pb_json::{
     decode, decode_lines, decode_value, encode, encode_bytewise_tag, encode_lines,
     encode_lines_literal, encode_literal, encode_textual_tag, encode_value, encode_value_literal,
-    extract, extract_tagged, extract_value, extract_value_tagged, inspect, locate, validate,
-    validate_lines, ErrorKind, Extracted, LineError, Location, Stats, TagKind, ValueKind,
-    BYTEWISE_TAG, MARKER, TEXTUAL_TAG,
+    extract, extract_tagged, extract_value, extract_value_tagged, inspect, inspect_lines,
+    inspect_lines_iter, locate, validate, validate_lines, ErrorKind, Extracted, LineError,
+    Location, Stats, TagKind, ValueKind, BYTEWISE_TAG, MARKER, TEXTUAL_TAG,
 };
 
 #[test]
@@ -364,4 +364,35 @@ fn streaming_json_lines_and_stream_byte_offsets() {
         }
         other => panic!("expected LineError::Record, got {other:?}"),
     }
+
+    // Empty stream yields 0 records.
+    assert!(inspect_lines_iter(Cursor::new("")).next().is_none());
+
+    // Multi-record inspect_lines and inspect_lines_iter (including EOF without trailing LF).
+    let stream = "\"¶\"\n{\"a\":\"\u{f000}ρΒ1_·Ż\",\"b\":\"\u{f000}ρΤ1_雪¶\"}";
+    let mut inspected = Vec::new();
+    inspect_lines(Cursor::new(stream), &mut inspected).unwrap();
+    assert_eq!(
+        String::from_utf8(inspected).unwrap(),
+        "{\"text\":1,\"bytewise\":0,\"textual\":0}\n{\"text\":0,\"bytewise\":1,\"textual\":1}\n"
+    );
+
+    let stats: Vec<Stats> = inspect_lines_iter(Cursor::new(stream))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        stats,
+        vec![
+            Stats {
+                text: 1,
+                bytewise: 0,
+                textual: 0
+            },
+            Stats {
+                text: 0,
+                bytewise: 1,
+                textual: 1
+            },
+        ]
+    );
 }

@@ -2,10 +2,13 @@
 //! Zig/C `pb-json` executable when `PB_JSON_NATIVE` is provided (e.g. in Nix CI).
 
 use std::env;
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::process::{Command, Stdio};
 
-use pb_json::{decode, encode, encode_literal, extract, extract_tagged, inspect, validate};
+use pb_json::{
+    decode, decode_lines, encode, encode_lines, encode_literal, extract, extract_tagged, inspect,
+    inspect_lines, validate, validate_lines,
+};
 
 fn run_native(bin: &str, args: &[&str], stdin: &[u8]) -> (i32, Vec<u8>, String) {
     let mut child = Command::new(bin)
@@ -183,4 +186,33 @@ fn differential_parity_with_native_cli() {
             }
         }
     }
+
+    // JSON Lines (--lines) parity: encode, decode, inspect, and CRLF validate offset.
+    let plain_lines =
+        b"\"\\n\"\n{\"key\":\"\\u0000\",\"bin\":\"\\uf000\xcf\x81\xce\x921_\xc2\xb7\xc5\xbb\"}\n";
+    let (code, native_pb_lines, stderr) = run_native(&native, &["encode", "--lines"], plain_lines);
+    assert_eq!(code, 0, "native encode --lines failed: {stderr}");
+    let mut rust_pb_lines = Vec::new();
+    encode_lines(Cursor::new(plain_lines), &mut rust_pb_lines).unwrap();
+    assert_eq!(rust_pb_lines, native_pb_lines);
+
+    let (code, native_decoded_lines, stderr) =
+        run_native(&native, &["decode", "--lines"], &rust_pb_lines);
+    assert_eq!(code, 0, "native decode --lines failed: {stderr}");
+    let mut rust_decoded_lines = Vec::new();
+    decode_lines(Cursor::new(&rust_pb_lines), &mut rust_decoded_lines).unwrap();
+    assert_eq!(rust_decoded_lines, native_decoded_lines);
+
+    let (code, native_inspected, stderr) =
+        run_native(&native, &["inspect", "--lines"], &rust_pb_lines);
+    assert_eq!(code, 0, "native inspect --lines failed: {stderr}");
+    let mut rust_inspected = Vec::new();
+    inspect_lines(Cursor::new(&rust_pb_lines), &mut rust_inspected).unwrap();
+    assert_eq!(rust_inspected, native_inspected);
+
+    let bad_crlf = "\"雪\"\r\n{\"s\":\"ok\\n\"}\n".as_bytes();
+    let (code, _, stderr) = run_native(&native, &["validate", "--lines"], bad_crlf);
+    assert_ne!(code, 0);
+    let err = validate_lines(Cursor::new(bad_crlf)).unwrap_err();
+    assert_eq!(stderr.trim(), format!("pb-json: {err}"));
 }

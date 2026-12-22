@@ -5,9 +5,10 @@
 use std::io::Cursor;
 
 use pb_json::{
-    decode_json_value, encode_json_value, encode_json_value_literal, from_reader, from_slice,
-    from_str, to_string, to_string_literal, to_string_pretty, to_writer, Extracted, SerdeError,
-    Stats, TagKind, TaggedBytes,
+    decode_json_value, encode_json_value, encode_json_value_literal, from_lines, from_lines_slice,
+    from_lines_str, from_reader, from_slice, from_str, to_lines, to_lines_literal, to_lines_string,
+    to_string, to_string_literal, to_string_pretty, to_writer, write_line, write_line_literal,
+    Extracted, LineSerdeError, SerdeError, Stats, TagKind, TaggedBytes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -150,4 +151,118 @@ fn serde_json_value_tree_walkers_preserve_keys_and_tags() {
     let literal = encode_json_value_literal(json!("\u{f000}ρΒ1_·Ż")).unwrap();
     assert_eq!(literal, json!("\u{f000}\u{f000}ρΒ1_\u{f000}·Ż"));
     assert_eq!(decode_json_value(literal).unwrap(), json!("\u{f000}ρΒ1_·Ż"));
+}
+
+#[test]
+fn serde_ndjson_round_trip_and_streaming_errors() {
+    #[derive(Debug, Eq, PartialEq, Serialize, Deserialize)]
+    struct LogEntry {
+        seq: u64,
+        msg: String,
+        #[serde(with = "pb_json::bytewise")]
+        payload: Vec<u8>,
+    }
+
+    let entries = vec![
+        LogEntry {
+            seq: 1,
+            msg: "line 1\nline 2\\end".to_string(),
+            payload: vec![0x00, 0xff],
+        },
+        LogEntry {
+            seq: 2,
+            msg: "quote \"here\" and literal ¶".to_string(),
+            payload: vec![0x01, 0x02, 0x03],
+        },
+    ];
+
+    let ndjson = to_lines_string(&entries).unwrap();
+    let physical_lines: Vec<&str> = ndjson.lines().collect();
+    assert_eq!(physical_lines.len(), 2);
+    assert!(physical_lines[0].contains("line 1¶line 2⧷end"));
+    assert!(physical_lines[1].contains("quote ˮhereˮ and literal \u{f000}¶"));
+
+    let restored: Vec<LogEntry> = from_lines_str(&ndjson)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(restored, entries);
+
+    let mut written = Vec::new();
+    to_lines(&mut written, &entries).unwrap();
+    assert_eq!(
+        from_lines_slice::<LogEntry>(&written)
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap(),
+        entries
+    );
+
+    let mut one_by_one = Vec::new();
+    for entry in &entries {
+        write_line(&mut one_by_one, entry).unwrap();
+    }
+    assert_eq!(
+        from_lines::<_, LogEntry>(Cursor::new(one_by_one))
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap(),
+        entries
+    );
+
+    // Literal mode NDJSON preserves tag-shaped literal strings.
+    let tag_strings = vec!["\u{f000}ρΒ1_·Ż".to_string()];
+    let mut lit_buf = Vec::new();
+    to_lines_literal(&mut lit_buf, &tag_strings).unwrap();
+    write_line_literal(&mut lit_buf, &tag_strings[0]).unwrap();
+    let decoded_lit: Vec<String> = from_lines_slice(&lit_buf)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        decoded_lit,
+        vec![tag_strings[0].clone(), tag_strings[0].clone()]
+    );
+
+    // Streaming iterator reports exact CRLF PB offset and schema errors and can continue.
+    #[derive(Debug, Eq, PartialEq, Deserialize)]
+    struct Item {
+        s: String,
+    }
+    let mixed = "{\"s\":\"ok\"}\r\n{\"s\":\"bad\\n\"}\n{\"s\":123}\n{\"s\":\"after¶\"}\n";
+    let results: Vec<Result<Item, LineSerdeError>> = from_lines_str(mixed).collect();
+    assert_eq!(results.len(), 4);
+    assert_eq!(
+        results[0].as_ref().unwrap(),
+        &Item {
+            s: "ok".to_string()
+        }
+    );
+    match results[1].as_ref().unwrap_err() {
+        LineSerdeError::Record {
+            record,
+            stream_offset,
+            source: SerdeError::Pb(_),
+        } => {
+            assert_eq!(*record, 2);
+            // `{"s":"ok"}\r\n` = 12 bytes; `{"s":"bad\n"}` has `\n` at byte 9 -> stream byte 21.
+            assert_eq!(*stream_offset, 21);
+        }
+        other => panic!("expected PB error on record 2, got {other:?}"),
+    }
+    match results[2].as_ref().unwrap_err() {
+        LineSerdeError::Record {
+            record,
+            stream_offset,
+            source: SerdeError::Json(_),
+        } => {
+            assert_eq!(*record, 3);
+            // Record 1 (12) + Record 2 (`{"s":"bad\n"}\n` = 14) = 26.
+            assert_eq!(*stream_offset, mixed.find("{\"s\":123}").unwrap() as u64);
+            assert_eq!(*stream_offset, 26);
+        }
+        other => panic!("expected Serde Json error on record 3, got {other:?}"),
+    }
+    assert_eq!(
+        results[3].as_ref().unwrap(),
+        &Item {
+            s: "after\n".to_string()
+        }
+    );
 }
