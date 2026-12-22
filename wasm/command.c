@@ -1,28 +1,26 @@
-// WASI Preview 1 frontend. The only codec dependency is the public C ABI.
+// Same executable entry point, input reader, Lua command and Zig library
+// on both targets. No user input is evaluated as Lua.
 #include <pb_json.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <lua.h>
+#include <lauxlib.h>
+#include <lualib.h>
+#include "cli.h"
 
-static const char usage[] =
-    "Usage: pb-json encode|decode|validate|inspect|extract [OPTIONS] [FILE|-]\n"
-    "  --literal-tags     Encode all strings as literal text\n"
-    "  --pointer PATH     Extract by JSON Pointer (default root)\n"
-    "  --lines            One JSON value per line (.jsonl or .ndjson)\n"
-    "  --document         Process one document (default on stdin)\n"
-    "  --help, --about    Show usage or build details\n";
-
-static bool ends(const char *path, const char *suffix) {
-    size_t n = strlen(path), m = strlen(suffix);
-    return n >= m && !memcmp(path + n - m, suffix, m);
-}
+static int tagged_output;
+#ifdef __wasm__
+__attribute__((export_name("pb_json_binary_output")))
+int pb_json_binary_output(void) { return tagged_output; }
+#endif
 
 static int process(int op, const char *data, size_t len, const char *pointer,
                    uint64_t record, uint64_t base) {
     pb_json_result result;
-    int status = pb_json_process(op, data, len, pointer, pointer ? strlen(pointer) : 0, &result);
+    int status = pb_json_process_info(op, data, len, pointer, pointer ? strlen(pointer) : 0, &result, &tagged_output);
     if (status) {
         fputs("pb-json: ", stderr);
         if (record) fprintf(stderr, "record %llu: ", (unsigned long long)record);
@@ -77,47 +75,60 @@ static int read_input(FILE *in, int op, const char *pointer, bool lines) {
     return rc;
 }
 
+static int run(lua_State *L) {
+    int op = (int)lua_tointeger(L, 1);
+    const char *path = lua_tostring(L, 2);
+    const char *pointer = lua_tostring(L, 3);
+    FILE *input = !strcmp(path, "-") ? stdin : fopen(path, "rb");
+    int rc = 1;
+    if (input) {
+        rc = read_input(input, op, pointer, lua_toboolean(L, 4));
+        if (input != stdin && fclose(input)) {
+            fputs("pb-json: input close failed\n", stderr);
+            rc = 1;
+        }
+    } else fputs("pb-json: cannot open input\n", stderr);
+    lua_pushinteger(L, rc);
+    return 1;
+}
+
 int main(int argc, char **argv) {
-    const char *pointer = NULL, *path = NULL;
-    int op = -1, framing = -1;
-    bool literal = false, positional = false;
+    lua_State *L = luaL_newstate();
+    if (!L) return 1;
+    lua_pushcfunction(L, luaopen_string);
+    lua_pushliteral(L, "string");
+    lua_call(L, 1, 1);
+    lua_setglobal(L, "string");
+    lua_newtable(L);
     for (int i = 1; i < argc; ++i) {
-        const char *arg = argv[i];
-        if (!positional && !strcmp(arg, "--")) positional = true;
-        else if (!positional && !strcmp(arg, "--help")) return fputs(usage, stdout) < 0;
-        else if (!positional && !strcmp(arg, "--about"))
-            return puts("pb-json 0.1.0 | PrintableBinary JSON values | PF=wasi-wasm32") < 0;
-        else if (!positional && !strcmp(arg, "--literal-tags")) literal = true;
-        else if (!positional && !strcmp(arg, "--pointer")) {
-            if (pointer || ++i == argc) goto bad;
-            pointer = argv[i];
-        } else if (!positional && (!strcmp(arg, "--lines") || !strcmp(arg, "--document"))) {
-            if (framing != -1) goto bad;
-            framing = !strcmp(arg, "--lines");
-        } else if (!positional && arg[0] == '-' && arg[1]) goto bad;
-        else if (op == -1) {
-            if (!strcmp(arg, "encode")) op = PB_ENCODE;
-            else if (!strcmp(arg, "decode")) op = PB_DECODE;
-            else if (!strcmp(arg, "validate")) op = PB_VALIDATE;
-            else if (!strcmp(arg, "inspect")) op = PB_INSPECT;
-            else if (!strcmp(arg, "extract")) op = PB_EXTRACT;
-            else goto bad;
-        } else if (!path) path = arg;
-        else goto bad;
+        lua_pushstring(L, argv[i]);
+        lua_rawseti(L, -2, i);
     }
-    if (!path) path = "-";
-    if (framing == -1) framing = ends(path, ".jsonl") || ends(path, ".ndjson");
-    if (op == -1 || (literal && op != PB_ENCODE) || (pointer && op != PB_EXTRACT) ||
-        (framing && op == PB_EXTRACT)) goto bad;
-    FILE *in = !strcmp(path, "-") ? stdin : fopen(path, "rb");
-    if (!in) {
-        fputs("pb-json: cannot open input, check WASI preopens\n", stderr);
+    lua_setglobal(L, "arg");
+    lua_pushliteral(L, PB_ABOUT);
+    lua_setglobal(L, "about");
+#define OP(name) lua_pushinteger(L, name); lua_setglobal(L, #name)
+    OP(PB_ENCODE);
+    OP(PB_ENCODE_LITERAL);
+    OP(PB_DECODE);
+    OP(PB_VALIDATE);
+    OP(PB_INSPECT);
+    OP(PB_EXTRACT);
+    OP(PB_EXTRACT_TAGGED);
+#undef OP
+    lua_pushcfunction(L, run);
+    lua_setglobal(L, "run");
+    if (luaL_loadbuffer(L, PB_SOURCE, sizeof(PB_SOURCE) - 1, "@cli.lua")) {
+        fputs("pb-json: could not load command\n", stderr);
+        lua_close(L);
         return 1;
     }
-    int rc = read_input(in, literal ? PB_ENCODE_LITERAL : op, pointer, framing);
-    if (in != stdin && fclose(in)) return 1;
+    lua_call(L, 0, 2);
+    int rc = (int)lua_tointeger(L, -2);
+    size_t len;
+    const char *message = lua_tolstring(L, -1, &len);
+    FILE *out = rc ? stderr : stdout;
+    if (message && (fwrite(message, 1, len, out) != len || fflush(out))) rc = 1;
+    lua_close(L);
     return rc;
-bad:
-    fputs(usage, stderr);
-    return 2;
 }

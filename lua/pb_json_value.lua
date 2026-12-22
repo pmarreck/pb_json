@@ -99,10 +99,13 @@ function M.decode(s)
     return transform(s, true)
 end
 
-function M.extract(s)
+function M.extract(s, tagged_only)
     local bytes = tagged(s)
-    if not bytes then error("invalid extraction target, expected a tagged value", 0) end
-    return bytes
+    if bytes then return bytes end
+    if tagged_only == true then error("invalid extraction target, expected a tagged value", 0) end
+    local text = M.decode(s)
+    if text:find("[\128-\255]") then error("invalid extraction target, expected ASCII text or a tagged value", 0) end
+    return text
 end
 
 return M

@@ -1,11 +1,12 @@
 // Release check for the standalone file or a deployed Pages URL.
-import {spawn} from "node:child_process";
+import {spawn,spawnSync} from "node:child_process";
 import {mkdtempSync,writeFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import assert from "node:assert/strict";
 
 const file = process.argv[2] || pathToFileURL(resolve(".nix-out/readme/README.html")).href;
+const native = process.env.PB_JSON_NATIVE || "bin/linux-amd64/pb-json";
 const profile = mkdtempSync(resolve(".nix-out/chrome-"));
 const sandboxedBuild = process.env.NIX_BUILD_TOP && file.startsWith("file:");
 const chrome = spawn("chromium", [...(sandboxedBuild ? ["--no-sandbox"] : []), "--headless", "--disable-gpu", "--no-first-run", "--disable-background-networking",
@@ -69,6 +70,10 @@ try {
     loads.delete(loaderId);
   }
   await dom("Runtime.enable");
+  await dom("Network.enable");
+  await dom("Network.setCacheDisabled",{cacheDisabled:true});
+  await dom("Page.addScriptToEvaluateOnNewDocument",{source:
+    'for(const key of ["localStorage","sessionStorage","indexedDB","caches"]) Object.defineProperty(window,key,{get(){throw Error("Storage disabled")}})'});
   await dom("Page.addScriptToEvaluateOnNewDocument",{source:'window.addEventListener("unhandledrejection",event=>console.error(String(event.reason)))'});
   const failures = [];
   async function checkLayout(width,height) {
@@ -165,6 +170,30 @@ try {
     await js('document.getElementById("restore").click()');
     await until('result.textContent.includes("Ready")');
     assert.deepEqual(await js("[args.value,stdin.value]"),previous);
+    const pathArgs = ["extract","--pointer","/path"];
+    const compare = async (argv,input) => {
+      const actual = spawnSync(native,argv,{input,encoding:"utf8"});
+      assert.equal(actual.error,undefined);
+      await js('stdin.value='+JSON.stringify(input)+';stdin.dispatchEvent(new Event("input"))');
+      await until('result.textContent.includes("Ready")');
+      await submit(argv.join(" "),input);
+      await until('document.querySelector("#stdout")!==null');
+      assert.deepEqual(await js('[result.querySelector("span").textContent,stdout.textContent,stderr.textContent]'),
+                       ["Exit "+actual.status,actual.stdout,actual.stderr]);
+    };
+    await js('Array.from(document.querySelectorAll("#command button")).find(el=>el.textContent==="Extract /path").click()');
+    await until('document.querySelector("#stdout")!==null');
+    assert.deepEqual(await js("[args.value,stdin.value,stdout.textContent]"),[pathArgs.join(" "),output,"\\\\srv\\logs\\a"]);
+    await compare(pathArgs,output);
+    assert(await js("stdin.clientHeight===stdin.scrollHeight"));
+    assert.equal(await js("stdout.textContent"),"\\\\srv\\logs\\a");
+    await js('command.scrollIntoView({block:"start"});new Promise(requestAnimationFrame)');
+    await shot("path-"+width);
+    await compare(pathArgs,'{"path":"plain ASCII"}');
+    await compare(pathArgs,'{"path":"雪"}');
+    await compare(pathArgs,'{"path":"broken",}');
+    await compare(["extract","--pointer","/a~1b/1"],'{"a/b":[0,"D:⧷fresh"]}');
+    await compare(["extract","--pointer","/a~1b/1"],'{"a/b":[0,"E:⧷changed"]}');
     const preview = 'document.querySelector(".files summary")';
     await js(preview+'.focus()');
     assert.equal(await js('getComputedStyle('+preview+').cursor'),"pointer");
@@ -175,17 +204,23 @@ try {
     await until('!document.querySelector(".files details").open');
     for (const [name,template] of [["config.pb.json","pb-sample"],["config.json","fixture"]]) {
       const cmd = name==="config.pb.json" ? "extract --pointer /binary" : "encode";
-      await submit(cmd+" './"+name+"'", "null");
-      await until('document.querySelector(".files details[open] summary")?.textContent==='+JSON.stringify(name));
-      assert.equal(await js('document.querySelector(".files details[open] pre").textContent'),
-                   await js('document.getElementById("'+template+'").content.textContent'));
-      assert.equal(await js("stdin.value"),"null");
+      const alias=cmd+" './"+name+"'";
+      const sample=await js('document.getElementById("'+template+'").content.textContent');
+      await js('Array.from(document.querySelectorAll(".files summary")).find(el=>el.textContent==='+JSON.stringify(name)+').click()');
+      await js('document.querySelector(".files details[open] button").click()');
+      await until("stdin.value==="+JSON.stringify(sample));
+      assert.equal(await js('document.querySelector(".files details[open] pre").textContent'),sample);
+      await js('args.value='+JSON.stringify(alias)+';args.dispatchEvent(new Event("input"));document.getElementById("run").click()');
+      await until('document.querySelector("#stdout")!==null');
       assert((await js("result.querySelector('span').textContent")).includes(name));
       assert.equal(await js("stdout.textContent"),name==="config.pb.json" ? "00 ff" : await js('document.getElementById("pb-sample").content.textContent'));
       if (name==="config.pb.json") {
         await js('document.querySelector(".files details").scrollIntoView({block:"center"});new Promise(requestAnimationFrame)');
         await shot("fixture-"+width);
       }
+      await js('document.querySelector(".files details[open] summary").click()');
+      await submit(alias, name==="config.pb.json" ? '{"binary":"visible"}' : '"edited"');
+      await until('document.querySelector("#stdout")?.textContent==='+JSON.stringify(name==="config.pb.json" ? "visible" : '"edited"'));
     }
     await submit("validate --lines", '"雪"\r\n{"s":"ok\\n"}\n');
     assert.equal(await js("stdin.value"),'"雪"\n{"s":"ok\\n"}\n');
@@ -293,6 +328,22 @@ try {
   await until('document.querySelector("output")?.dataset.state==="error"');
   assert.equal(await js('document.querySelector(".fallback").getBoundingClientRect().height > 0'),true);
   await dom("Page.removeScriptToEvaluateOnNewDocument",{identifier:blocked.identifier});
+  // Keep the converter available and block only the embedded command module.
+  const noCommand = await dom("Page.addScriptToEvaluateOnNewDocument",{source:
+    'const compile=WebAssembly.compile; WebAssembly.compile=async bytes=>{const m=await compile(bytes);if(WebAssembly.Module.exports(m).some(e=>e.name==="_start"))throw Error("Command blocked");return m}'});
+  for (const blocked of [true,false]) {
+    if (!blocked) await dom("Page.removeScriptToEvaluateOnNewDocument",{identifier:noCommand.identifier});
+    await navigate(file+"?block-command="+blocked);
+    await until('document.querySelector("output")?.dataset.state==="exact"');
+    await js('document.getElementById("extract").click()');
+    await until(blocked?'result.textContent.includes("Command blocked")':'document.querySelector("#stdout")?.textContent==="00 ff"');
+    if (blocked) assert.equal(await js('document.querySelector("#stdout")'),null);
+    await js('args.value="inspect";args.dispatchEvent(new Event("input"))');
+    await until('result.textContent.includes("Ready")');
+    await js('document.getElementById("run").click()');
+    await until(blocked?'result.textContent.includes("Command blocked")':'document.querySelector("#stdout")?.textContent.includes("bytewise")');
+    if (blocked) assert.equal(await js('document.querySelector("#stdout")'),null);
+  }
   await dom("Page.addScriptToEvaluateOnNewDocument",{source:'window.WebAssembly=undefined'});
   await navigate(file+"?nowasm");
   await until('document.querySelector("output")?.dataset.state==="error"');

@@ -11,3 +11,6 @@
 /bin/mswin-*/
 
 elm-stuff/
+
+# Session handoffs
+HANDOFF*

@@ -36,9 +36,7 @@ function convert({module, text, decode}) {
 self.onmessage = ({data}) => {
   try {
     if (data.tag === "command") {
-      const files = new Map([["config.json", data.sample], ["config.pb.json", data.wire]]);
-      for (const suffix of ["json", "jsonl", "ndjson"]) files.set("input." + suffix, data.text);
-      self.postMessage({tag:"finished", ...runCommand(data.module, data.args, data.text, files)});
+      self.postMessage({tag:"finished", ...runCommand(data.module, data.args, data.text)});
     } else if (data.tag === "convert") {
       self.postMessage(convert(data));
     } else {

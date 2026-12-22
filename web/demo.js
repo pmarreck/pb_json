@@ -71,7 +71,7 @@
       slots.set(lane, job);
       const module = await moduleFor(tag === "command" ? "wasi" : "wasm");
       if (job !== slots.get(lane)) return;
-      job.start({module, tag, text, args, decode, sample, wire:pbSample},
+      job.start({module, tag, text, args, decode},
                 tag === "command" ? 0 : 100);
     } catch (error) {
       failed(error.message || "Browser operation failed");

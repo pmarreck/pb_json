@@ -37,9 +37,12 @@ re-encoding with the same mode and canonical map. Empty payloads are valid.
 * "\uf000ρΤ1_雪¶" carries the UTF-8 bytes of 雪 followed by LF in textual
   mode (Greek tau U+03A4).
 
-Both conversions preserve a validated tagged string. Only explicit extraction
-returns bytes. For example, "ABC" is text, even though all three characters
-belong to the bytewise alphabet. Reject malformed tags and noncanonical
+Both conversions preserve a validated tagged string. Explicit extraction
+returns its payload bytes. An untagged string can also be extracted when
+its normal PB text decoding yields only ASCII (bytes 0 through 127).
+For example, "ABC" yields ASCII text, even though all three characters
+belong to the bytewise alphabet. "⧷⧷srv⧷logs⧷a" yields `\\srv\logs\a`.
+Use `--tagged-only` when a tag is required. Reject malformed tags and noncanonical
 payloads. To import examples or arbitrary text beginning with the reserved
 pair, use literal mode when encoding. It quotes the marker and all literal
 replacement glyphs throughout every string, including any payload. Decode

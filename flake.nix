@@ -102,18 +102,21 @@
             return ffi.load("${native}/lib/libpb_json${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}")
             LUA
           '';
-          main = pkgs.writeText "pb-json.lua" ''
-            package.path = "${library}/lua/?.lua"
-            local about = "pb-json 0.1.0 ${revision} | PrintableBinary JSON values | PF=${platform.${system}}${pkgs.lib.optionalString pkgs.stdenv.isLinux " VARIANT=gnu"}"
-            ${builtins.readFile ./lua/cli.lua}
+          # Embed identical Lua source, with platform-specific provenance.
+          cliHeader = about: pkgs.writeText "cli.h" ''
+            #define PB_ABOUT ${builtins.toJSON about}
+            #define PB_SOURCE ${builtins.toJSON (builtins.readFile ./lua/cli.lua)}
           '';
-          cli = pkgs.runCommand "pb-json-0.1.0" { meta.mainProgram = "pb-json"; } ''
+          nativeHeader = cliHeader "pb-json 0.1.0 ${revision} | PrintableBinary JSON values | PF=${platform.${system}}${pkgs.lib.optionalString pkgs.stdenv.isLinux " VARIANT=gnu"}";
+          cli = pkgs.runCommand "pb-json-0.1.0" {
+            meta.mainProgram = "pb-json";
+            nativeBuildInputs = [ pkgs.stdenv.cc pkgs.pkg-config ];
+            buildInputs = [ pkgs.luajit ];
+          } ''
             mkdir -p "$out/bin"
-            cat > "$out/bin/pb-json" <<'SCRIPT'
-            #!${pkgs.runtimeShell}
-            exec ${pkgs.luajit}/bin/luajit -E ${main} "$@"
-            SCRIPT
-            chmod +x "$out/bin/pb-json"
+            ln -s ${nativeHeader} cli.h
+            cc -Wall -Werror -O2 -I. -I${native}/include ${./wasm/command.c} \
+              -L${native}/lib -lpb_json $(pkg-config --cflags --libs luajit) -o "$out/bin/pb-json"
             echo '${builtins.toJSON { inherit revision; commit = self.rev or null; }}' > "$out/provenance.json"
           '';
         in {
@@ -133,7 +136,7 @@
             exec ${pkgs.luajit}/bin/luajit ${./tests/growth.lua}
           '';
           suite = self.checks.${system}.suite;
-        } // (import ./wasm { inherit pkgs yyjson printable-binary; core = wasmCore; }));
+        } // (import ./wasm { inherit pkgs yyjson printable-binary cliHeader; core = wasmCore; }));
       checks = each (system: let
         p = self.packages.${system};
         pkgs = nixpkgs.legacyPackages.${system};
@@ -164,7 +167,7 @@
               ln -s ${p.readme} .nix-out/readme
               export HOME="$TMPDIR" PATH="${pkgs.chromium}/bin:$PATH"
               export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
-              ${pkgs.nodejs_24}/bin/node ${./tests/browser.mjs}
+              PB_JSON_NATIVE=${p.default}/bin/pb-json ${pkgs.nodejs_24}/bin/node ${./tests/browser.mjs}
             )
           ''}
           ${pkgs.nodejs_24}/bin/node ${./tests/wasm.mjs} ${p.wasm}/pb-json.wasm ${./examples} \
